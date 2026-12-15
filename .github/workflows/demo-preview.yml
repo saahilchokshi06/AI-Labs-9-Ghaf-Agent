@@ -1,0 +1,47 @@
+# Publishes the demo preview (sample data, no backend) to GitHub Pages.
+# Runs on every push to main, or by hand for any branch: Actions → Demo preview → Run workflow.
+# Pages needs a public repo (or GitHub Pro). While the repo is private, the build still runs
+# as a check and the deploy step is skipped.
+name: Demo preview
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: demo-preview
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bunx tsc --noEmit -p tsconfig.demo.json
+      - run: bun run build:demo
+      - run: touch dist-demo/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-demo
+
+  deploy:
+    needs: build
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
