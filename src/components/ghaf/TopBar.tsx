@@ -35,7 +35,11 @@ function Segmented({ items }: { items: { label: string; active: boolean; onClick
   );
 }
 
-export function TopBar({ action, below }: { action?: React.ReactNode; below?: React.ReactNode } = {}) {
+/**
+ * nav: links shown beside the logo (the home page). The right side always ends with Sign out,
+ * the last item (far right; far left in Arabic).
+ */
+export function TopBar({ action, below, nav }: { action?: React.ReactNode; below?: React.ReactNode; nav?: React.ReactNode } = {}) {
   const { t, lang, setLang, theme, toggleTheme, largerText, toggleLargerText } = useAppState();
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
@@ -46,11 +50,14 @@ export function TopBar({ action, below }: { action?: React.ReactNode; below?: Re
           </span>
           <span>{t.bank}</span>
         </Link>
-        <span className="order-last w-full text-center text-[0.8125rem] font-medium text-muted-foreground lg:order-none lg:w-auto">
-          {t.prototype}
-        </span>
+        {nav ?? (
+          <span className="order-last w-full text-center text-[0.8125rem] font-medium text-muted-foreground lg:order-none lg:w-auto">
+            {t.prototype}
+          </span>
+        )}
+        {nav && <span className="hidden flex-1 lg:block" aria-hidden="true" />}
         <div className="flex flex-wrap items-center gap-2">
-          <UserMenu />
+          <AccountChip />
           {action}
           <button
             type="button"
@@ -79,6 +86,7 @@ export function TopBar({ action, below }: { action?: React.ReactNode; below?: Re
               { label: "العربية", active: lang === "ar", onClick: () => setLang("ar") },
             ]}
           />
+          <SignOutButton />
         </div>
       </div>
       {below}
@@ -86,13 +94,29 @@ export function TopBar({ action, below }: { action?: React.ReactNode; below?: Re
   );
 }
 
-function UserMenu() {
+function AccountChip() {
   const { lang, viewer, currentCustomer, customerId } = useAppState();
+  const a = AUTH_STRINGS[lang];
+  if (!viewer) return null;
+  const label = viewer.role === "customer" && currentCustomer ? `${currentCustomer.business_name} · ${customerId}` : viewer.accountId;
+  return (
+    <span title={a.roles[viewer.role]} className="hidden min-h-11 max-w-[18rem] items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 text-[0.8125rem] font-semibold text-foreground sm:inline-flex">
+      <UserRound className="h-4 w-4 shrink-0" />
+      <span className="min-w-0 truncate text-start">{label}</span>
+      {viewer.role === "customer" && currentCustomer?.is_sample && (
+        <span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0.5 text-[0.75rem] font-medium text-muted-foreground">{STRINGS_SAMPLE[lang]}</span>
+      )}
+    </span>
+  );
+}
+
+/** Always the last item in the top bar. */
+function SignOutButton() {
+  const { lang, viewer } = useAppState();
   const a = AUTH_STRINGS[lang];
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   if (!viewer) return null;
-  const label = viewer.role === "customer" && currentCustomer ? `${currentCustomer.business_name} · ${customerId}` : viewer.accountId;
   // One click: sign out and land on the home page, which says so once.
   // Go home before ending the session: signing out on a signed-in page made its guard send people to /login.
   const signOut = async () => {
@@ -108,17 +132,8 @@ function UserMenu() {
     }
   };
   return (
-    <>
-      <span title={a.roles[viewer.role]} className="hidden min-h-11 max-w-[18rem] items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 text-[0.8125rem] font-semibold text-foreground sm:inline-flex">
-        <UserRound className="h-4 w-4 shrink-0" />
-        <span className="min-w-0 truncate text-start">{label}</span>
-        {viewer.role === "customer" && currentCustomer?.is_sample && (
-          <span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0.5 text-[0.75rem] font-medium text-muted-foreground">{STRINGS_SAMPLE[lang]}</span>
-        )}
-      </span>
-      <button type="button" onClick={() => { void signOut(); }} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-[0.8125rem] font-semibold text-primary-foreground transition-colors hover:bg-primary/90">
-        <LogOut className="h-4 w-4 shrink-0 rtl:-scale-x-100" />{a.signOut}
-      </button>
-    </>
+    <button type="button" onClick={() => { void signOut(); }} data-testid="sign-out" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-[0.8125rem] font-semibold text-primary-foreground transition-colors hover:bg-primary/90">
+      <LogOut className="h-4 w-4 shrink-0 rtl:-scale-x-100" />{a.signOut}
+    </button>
   );
 }

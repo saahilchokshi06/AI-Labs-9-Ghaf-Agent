@@ -10,7 +10,6 @@ export function HelpCentrePanel({ total, sent, held, onPerson }: { total: number
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-[0.8125rem] font-medium text-muted-foreground">{t.breadcrumb}</p>
         <h1 className="mt-2 text-3xl font-extrabold md:text-4xl">{t.nav.help}</h1>
       </header>
       <section className="rounded-3xl border border-border bg-card p-6">

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { MessageCircle, X } from "lucide-react";
+import { X } from "lucide-react";
+import { NabatLauncher, NabatMark } from "./NabatLauncher";
 import { useAppState } from "./app-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +9,12 @@ import { HOME_STRINGS } from "@/lib/home-i18n";
 import { STRINGS } from "@/lib/i18n";
 
 type Msg = { from: "bot" | "you"; text: string };
+
+/** Nabat on a page with no chat of its own: holds its own open state. */
+export function PublicNabat() {
+  const [open, setOpen] = useState(false);
+  return <PublicChat open={open} onOpenChange={setOpen} />;
+}
 
 /** Public assistant: fixed replies through getReply with no customer context. */
 export function PublicChat({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -22,18 +29,11 @@ export function PublicChat({ open, onOpenChange }: { open: boolean; onOpenChange
   };
   const submit = (e: FormEvent) => { e.preventDefault(); const q = text.trim(); if (!q) return; ask("free_text", q); setText(""); };
 
-  if (!open) {
-    return (
-      <button type="button" onClick={() => onOpenChange(true)} className="fixed bottom-4 end-4 z-40 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-start shadow-lg hover:bg-tint">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-tint text-primary"><MessageCircle className="h-5 w-5" /></span>
-        <span className="min-w-0"><span className="block text-sm font-semibold">{h.bubbleTitle}</span><span className="block text-[0.75rem] text-muted-foreground">{h.bubbleSub}</span></span>
-      </button>
-    );
-  }
+  if (!open) return <NabatLauncher onOpen={() => onOpenChange(true)} />;
   return (
-    <section role="dialog" aria-label={h.chatTitle} className="fixed bottom-4 end-4 z-40 flex max-h-[80vh] w-[min(24rem,calc(100vw-2rem))] flex-col rounded-2xl border border-border bg-card shadow-xl">
+    <section role="dialog" aria-label={h.chatTitle} className="fixed bottom-5 end-5 z-40 flex max-h-[80vh] w-[min(24rem,calc(100vw-2rem))] flex-col rounded-2xl border border-border bg-card shadow-xl">
       <header className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <h2 className="min-w-0 font-semibold">{h.chatTitle}</h2>
+        <h2 className="flex min-w-0 items-center gap-2 font-semibold"><NabatMark className="h-8 w-9 shrink-0" />{h.chatTitle}</h2>
         <button type="button" onClick={() => onOpenChange(false)} aria-label={h.close} className="grid min-h-11 min-w-11 place-items-center rounded-full hover:bg-tint"><X className="h-4 w-4" /></button>
       </header>
       <div className="flex-1 space-y-2 overflow-y-auto p-4 text-sm" aria-live="polite">

@@ -1,9 +1,10 @@
 import { StaffAskAI } from './StaffAskAI';
 import { useEffect, useState } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { BackBar } from '@/components/ghaf/BackBar';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
-import { ArrowLeft, Check, HelpCircle, Minus, Plus, X } from 'lucide-react';
+import { Check, HelpCircle, Minus, Plus, X } from 'lucide-react';
 import { TopBar } from '@/components/ghaf/TopBar';
 import { useAppState } from '@/components/ghaf/app-state';
 import { StatusPill, TypeIcon, WaitingChip } from '@/components/ghaf/StaffTicketList';
@@ -102,7 +103,7 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
 
   if (!actor) return <Shell><p className="text-sm text-muted-foreground">{t.loading}</p></Shell>;
   if (q.isPending) return <Shell><div className="space-y-4" aria-busy="true" aria-label={t.loading}><Skeleton className="h-40 w-full rounded-3xl" /><Skeleton className="h-[28rem] w-full rounded-3xl" /></div></Shell>;
-  if (q.isError || !q.data) return <Shell><p className="rounded-3xl border border-border bg-card p-8 text-center text-destructive">{t.notFound}</p><BackLink t={t} /></Shell>;
+  if (q.isError || !q.data) return <Shell><TicketBack trail={[DESK_STRINGS[lang].tabs.tickets]} /><p className="rounded-3xl border border-border bg-card p-8 text-center text-destructive">{t.notFound}</p></Shell>;
   const d = q.data;
   const tk = d.ticket;
   const canTake = canPerformAction(actor, tk, 'take').allowed && !tk.assigned_to;
@@ -123,9 +124,7 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
   return (
     <Shell>
       <div className="pb-24">
-        <nav className="mb-3 flex items-center gap-1 text-[0.8125rem] text-muted-foreground" aria-label="Breadcrumb">
-          <Link to="/staff" search={{ tab: 'tickets' }} className="font-semibold text-primary hover:underline">{DESK_STRINGS[lang].tabs.tickets}</Link><span aria-hidden>/</span><span>{tk.ticket_code}</span>
-        </nav>
+        <div className="mb-4"><TicketBack trail={[DESK_STRINGS[lang].tabs.tickets, tk.ticket_code]} /></div>
 
         {/* Object header */}
         <header className="space-y-4 rounded-t-3xl border border-border bg-card p-5" data-testid="object-header">
@@ -244,12 +243,9 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function BackLink({ t }: { t: TicketStrings }) {
-  return (
-    <Button asChild variant="outline" className="min-h-11 rounded-full">
-      <Link to="/staff"><ArrowLeft className="h-4 w-4 rtl:rotate-180" />{t.back}</Link>
-    </Button>
-  );
+function TicketBack({ trail }: { trail: string[] }) {
+  const navigate = useNavigate();
+  return <BackBar spaced={false} trail={trail} onBack={() => void navigate({ to: '/staff', search: { tab: 'tickets' } })} />;
 }
 
 function DocumentReview({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lang: 'en' | 'ar' }) {
