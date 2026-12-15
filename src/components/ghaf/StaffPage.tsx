@@ -18,10 +18,11 @@ import { cn } from '@/lib/utils';
 import { StaffInsights } from './StaffInsights';
 import { StaffCustomers } from './StaffCustomers';
 import { StaffMasterData, type MasterView } from './StaffMasterData';
+import { StaffCalendar, waitingCallCount } from './StaffCalendar';
 
-export type StaffTab = 'workspace' | 'tickets' | 'customers' | 'insights' | 'master';
+export type StaffTab = 'workspace' | 'tickets' | 'customers' | 'insights' | 'calendar' | 'master';
 export type TicketChip = 'open' | 'due' | 'new' | 'approval' | 'waiting' | 'closed';
-const TABS: StaffTab[] = ['workspace', 'tickets', 'customers', 'insights', 'master'];
+const TABS: StaffTab[] = ['workspace', 'tickets', 'customers', 'insights', 'calendar', 'master'];
 const CHIPS: TicketChip[] = ['open', 'due', 'new', 'approval', 'waiting', 'closed'];
 
 export function chipMatches(chip: TicketChip, t: TicketRow, due: Record<string, number>): boolean {
@@ -145,12 +146,14 @@ function StaffDesk({ actor, lang, initialCustomer }: { actor: StaffActor; lang: 
   const loading = isPending ? <div className="space-y-3" aria-busy="true" aria-label={s.flags.loading}><Skeleton className="h-24 w-full rounded-3xl" /><Skeleton className="h-24 w-full rounded-3xl" /></div>
     : isError ? <div role="alert" className="rounded-3xl border border-border bg-card p-8 text-center text-sm text-destructive">{s.flags.error}</div> : null;
 
-  const navItem = (key: StaffTab, label: string) => (
+  const navItem = (key: StaffTab, label: string, badge?: string) => (
     <button key={key} type="button" onClick={() => go(key)} aria-current={tab === key ? 'page' : undefined}
-      className={cn('-mb-px min-h-11 whitespace-nowrap border-b-2 px-4 text-sm font-semibold', tab === key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}>
+      className={cn('-mb-px inline-flex min-h-11 items-center gap-2 whitespace-nowrap border-b-2 px-4 text-sm font-semibold', tab === key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}>
       {label}
+      {badge && <span className="rounded-full bg-lime px-2 py-0.5 text-[0.6875rem] font-bold text-lime-foreground">{badge}</span>}
     </button>
   );
+  const callsWaiting = waitingCallCount(data?.tickets ?? []);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -166,6 +169,7 @@ function StaffDesk({ actor, lang, initialCustomer }: { actor: StaffActor; lang: 
           {navItem('tickets', k.tabs.tickets)}
           {navItem('customers', k.tabs.customers)}
           {navItem('insights', k.tabs.insights)}
+          {navItem('calendar', k.tabs.calendar, callsWaiting ? k.cal.toConfirm(callsWaiting) : undefined)}
           {showActivity && <Link to="/staff/activity-log" className="-mb-px inline-flex min-h-11 items-center whitespace-nowrap border-b-2 border-transparent px-4 text-sm font-semibold text-muted-foreground hover:text-foreground" data-testid="activity-log-link">{k.tabs.activity}</Link>}
           {showMaster && navItem('master', k.tabs.master)}
         </nav>
@@ -243,6 +247,7 @@ function StaffDesk({ actor, lang, initialCustomer }: { actor: StaffActor; lang: 
             onCustomer={(id) => go('customers', { customer: id })} />
         )}
 
+        {tab === 'calendar' && <StaffCalendar actor={actor} lang={lang} />}
         {tab === 'insights' && <Suspense fallback={<Skeleton className="h-48 w-full rounded-3xl" />}><StaffInsights /></Suspense>}
 
         {tab === 'master' && showMaster && (

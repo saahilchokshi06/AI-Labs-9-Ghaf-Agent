@@ -67,6 +67,11 @@ export const STAFF_STRINGS = {
       return: 'Returned',
       created: 'Ticket created', customer_sent_again: 'Customer sent it again', tickets_merged: 'Duplicate tickets merged',
       callback_booked: 'Callback booked',
+      callback_changed: 'Customer changed the call time',
+      callback_cancelled: 'Customer cancelled the call',
+      callback_confirmed: 'Call confirmed',
+      callback_new_time: 'Another call time suggested',
+      callback_time_kept: 'Customer kept the suggested time',
     } as Record<string, string>,
     waitingDays: (d: number) => `waiting ${d} day${d === 1 ? '' : 's'}`,
     remindersSent: (n: number, last: string | null) =>
@@ -195,6 +200,11 @@ export const STAFF_STRINGS = {
       return: 'تمت الإعادة',
       created: 'تم إنشاء التذكرة', customer_sent_again: 'أرسل العميل المستند مجددًا', tickets_merged: 'دُمجت التذاكر المكررة',
       callback_booked: 'تم حجز مكالمة',
+      callback_changed: 'غيّر العميل موعد المكالمة',
+      callback_cancelled: 'ألغى العميل المكالمة',
+      callback_confirmed: 'تم تأكيد المكالمة',
+      callback_new_time: 'تم اقتراح وقت آخر للمكالمة',
+      callback_time_kept: 'أبقى العميل على الوقت المقترح',
     } as Record<string, string>,
     waitingDays: (d: number) => `ينتظر منذ ${d} يوم`,
     remindersSent: (n: number, last: string | null) =>

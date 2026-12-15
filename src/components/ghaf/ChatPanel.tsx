@@ -4,7 +4,7 @@ import { RotateCcw, Send, ThumbsDown, ThumbsUp, Minus, X } from "lucide-react";
 import { TreeLogo } from "./TreeLogo";
 import { useAppState } from "./app-state";
 import { OutcomeBanner } from "./OutcomeBanner";
-import { BookCallButton } from "./BookCallDialog";
+import { BookCallButton, CallPicker, MyCalls, progressText, type CallPickerMode } from "./BookCallDialog";
 import { saveChatFeedback } from "@/lib/customer-extras.functions";
 import type { CheckResult } from "@/lib/document-check";
 import { isHandoverRequest } from "@/lib/handover";
@@ -46,6 +46,8 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
       ];
   const [msgs, setMsgs] = useState<Msg[]>(intro);
   const [text, setText] = useState("");
+  const [picker, setPicker] = useState<CallPickerMode | null>(null);
+  const lastQuestion = [...msgs].reverse().find((m) => m.from === "me")?.text;
   const endRef = useRef<HTMLDivElement>(null);
   const displayedEvents = useRef(new Set(checkEvents.map((r) => r.submissionKey)));
 
@@ -99,7 +101,7 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col rounded-3xl border border-border bg-card shadow-2xl">
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-2xl">
       <div className="flex items-center gap-3 border-b border-border p-4">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary text-lime">
           <TreeLogo />
@@ -182,6 +184,7 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
             )}
           </div>
         ))}
+        <MyCalls onChange={(call) => setPicker({ kind: "change", call })} />
         <div ref={endRef} />
       </div>
       <div className="space-y-3 border-t border-border p-4">
@@ -199,7 +202,7 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
               {t.chips[k]}
             </Button>
           ))}
-          <BookCallButton sent={sent} total={toSend} held={held} />
+          <BookCallButton sent={sent} total={toSend} held={held} onOpen={setPicker} />
         </div>
         <form
           className="flex gap-2"
@@ -226,6 +229,13 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
           </Button>
         </form>
       </div>
+      {picker && (
+        <div className="absolute inset-0 z-20 flex items-end bg-foreground/25 p-3" onKeyDown={(e) => { if (e.key === "Escape") setPicker(null); }}>
+          <div role="dialog" aria-modal="true" aria-label={picker.kind === "change" ? t.call.changeTitle : t.call.title} className="max-h-full w-full overflow-y-auto rounded-3xl bg-card p-4 shadow-xl">
+            <CallPicker mode={picker} question={lastQuestion} progress={progressText(sent, toSend, held)} onDone={() => setPicker(null)} onClose={() => setPicker(null)} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

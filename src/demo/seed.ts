@@ -5,11 +5,13 @@
  */
 import seedData from "./seed-data.json";
 import { accountEmail } from "@/lib/accounts";
+import { addDays, isWorkingDay, slotAt, uaeDay } from "@/lib/callback-slots";
 
 type Row = Record<string, unknown>;
 
 const ago = (days: number, hours = 0) => new Date(Date.now() - days * 86400000 - hours * 3600000).toISOString();
-const ahead = (days: number) => new Date(Date.now() + days * 86400000).toISOString();
+/** The n-th UAE working day after today, for seeded calls. */
+const nextWorkDay = (n: number) => { let d = uaeDay(new Date()); let left = n; while (left > 0) { d = addDays(d, 1); if (isWorkingDay(d)) left--; } return d; };
 
 const ACCOUNTS: { id: string; role: string }[] = [
   { id: "CU-00436", role: "customer" }, { id: "CU-00435", role: "customer" }, { id: "CU-00442", role: "customer" },
@@ -68,7 +70,8 @@ export function buildSeed(): Record<string, Row[]> {
       checks: { right_type: true, readable: true, valid_and_current: true, matches_application: true, language: true }, registered_at: ago(3, 2) }),
     ticket("TK-0004", { customer_id: "CU-00435", ticket_type: "exception", status: "new", registered_at: ago(1, 1), source_event_key: "seed:exception" }),
     ticket("TK-0005", { customer_id: "CU-01441", ticket_type: "person_review", status: "awaiting_senior", registered_at: ago(5), source_event_key: "eligibility:CU-01441" }),
-    ticket("TK-0006", { customer_id: "CU-00442", ticket_type: "callback", status: "new", registered_at: ago(0, 4), callback_slot: ahead(1).slice(0, 10) + "T10:00:00+04:00", callback_language: "en", source_event_key: "callback:seed" }),
+    ticket("TK-0006", { customer_id: "CU-00442", ticket_type: "callback", status: "new", registered_at: ago(0, 4), callback_slot: slotAt(nextWorkDay(1), "10:00"), callback_language: "en", progress_snapshot: "3/5 sent, 2 held", source_event_key: "callback:seed" }),
+    ticket("TK-0007", { customer_id: "CU-01441", ticket_type: "callback", status: "in_progress", assigned_to: "CO-01", taken_by: "CO-01", registered_at: ago(1, 2), callback_slot: slotAt(nextWorkDay(1), "11:30"), callback_language: "ar", progress_snapshot: "1/4 sent, 3 held", source_event_key: "callback:seed2" }),
   ];
   // Closed history for Insights: four weeks of tickets, spread over weekdays and working hours (fixed pattern, no randomness).
   const docs = ["TL", "MOA", "ADR", "IDS", "BNK", "SOF", "SHR"];
@@ -108,6 +111,9 @@ export function buildSeed(): Record<string, Row[]> {
       h(t[1], "take", "SO-01", "service_officer", "new", "in_progress", "Taken by SO-01; Doc07 s7", ago(1, 2)),
       h(t[2], "send_for_approval", "SO-01", "service_officer", "in_progress", "awaiting_compliance", "Sent for compliance approval; Doc07 s7", ago(2)),
       h(t[4], "register", "system", "system", null, "awaiting_senior", "Doc07 s2.3: higher-risk industry; a senior compliance officer approves", ago(5)),
+      h(t[5], "callback_booked", "CUSTOMER", "customer", null, "new", "Booked in Nabat · 3/5 sent, 2 held · Question: Which address proof can I send for a free-zone office?", ago(0, 4)),
+      h(t[6], "callback_booked", "CUSTOMER", "customer", null, "new", "Booked in Nabat · 1/4 sent, 3 held", ago(1, 2)),
+      h(t[6], "callback_confirmed", "CO-01", "compliance_officer", "new", "in_progress", "Confirmed by CO-01; Doc07 s7", ago(1, 1)),
     ],
     ticket_messages: [],
     reminder_log: [{ id: crypto.randomUUID(), customer_id: "CU-00435", document_code: "ADR", kind: "reminder", channel: "email", sent_at: ago(3) }],
