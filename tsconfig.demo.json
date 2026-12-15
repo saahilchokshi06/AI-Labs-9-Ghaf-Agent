@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["src/demo/**/*.ts", "src/demo/**/*.tsx", "src/generated/**/*.ts", "vite.demo.config.ts"],
+  "exclude": [],
+  "compilerOptions": {
+    "noPropertyAccessFromIndexSignature": false,
+    "noUncheckedIndexedAccess": false,
+    "exactOptionalPropertyTypes": false
+  }
+}
