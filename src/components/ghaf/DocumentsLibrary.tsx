@@ -14,6 +14,7 @@ import { ExtraRequestInfo } from "./ExtraRequestInfo";
 import { MessageSquare } from "lucide-react";
 import { useAppState } from "./app-state";
 import { OutcomeBanner } from "./OutcomeBanner";
+import { DocumentPreviewDialog } from "./DocumentPreviewDialog";
 import { isSentBusinessSlot } from '@/lib/businesses';
 
 export const documentsQueryKey = (customerId: string) => ["documents", customerId] as const;
@@ -66,7 +67,7 @@ export function DocumentCard({ s, d, lang, active, onOpen, onUpload, onPerson, r
       {s.held ? (
         readOnly
           ? <p className="text-sm font-semibold text-success">{d.heldValid}</p>
-          : <p className="text-sm">{d.held} · <Link to="/vault" search={{business:customerId}} className="font-semibold text-primary underline underline-offset-4">{d.openVault}</Link></p>
+          : <p className="text-sm">{d.held} · <Link to="/vault" search={{business:customerId}} onClick={(e) => { const el = document.getElementById("vault-held"); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: "smooth", block: "start" }); } }} className="font-semibold text-primary underline underline-offset-4">{d.openVault}</Link></p>
       ) : !l ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">{d.notSent}</p>
@@ -126,7 +127,7 @@ export function DocumentsLibrary({ onUpload, onPerson, embedded = false }: { onU
   if (isError || !data) return <p className="text-destructive">{d.uploadError}</p>;
   const openSlot = data.slots.find((s) => s.latest?.id === open);
   return (
-    <div className={cn("grid gap-6", open && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
+    <div className="grid gap-6">
       <div className="space-y-5">
         {embedded ? <p className="text-[0.8125rem] text-muted-foreground">{d.noDelete}</p> : <header>
           <h1 className="text-3xl font-bold">{d.heading}</h1>
@@ -154,10 +155,10 @@ export function DocumentsLibrary({ onUpload, onPerson, embedded = false }: { onU
           );
         })}
       </div>
-      {open && openSlot?.latest && (
-        <PreviewPane title={openSlot.latest.fileName} url={preview.data?.url ?? null} mimeType={preview.data?.mimeType ?? null}
-          onClose={() => setOpen(null)} d={d} isPending={preview.isPending} isError={preview.isError} />
-      )}
+      <DocumentPreviewDialog open={Boolean(open && openSlot?.latest)} onOpenChange={(o) => !o && setOpen(null)}
+        title={openSlot ? docName(openSlot.documentCode, openSlot.documentType, lang) : ""}
+        source={preview.isError ? { status: "error" } : preview.data && openSlot?.latest
+          ? { status: "file", url: preview.data.url, mimeType: preview.data.mimeType, fileName: openSlot.latest.fileName } : { status: "loading" }} />
     </div>
   );
 }
