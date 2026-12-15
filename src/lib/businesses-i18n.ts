@@ -1,0 +1,9 @@
+import { PROFILE_STRINGS } from './profile-i18n';
+export function businessTypeLabel(type: string, lang: 'en'|'ar'): string {
+  const labels:Record<string,string> = PROFILE_STRINGS[lang].businessTypes;
+  return labels[type] ?? type;
+}
+export const BUSINESS_STRINGS = {
+  en: { heading: 'Your businesses', business: 'Business', all: 'All businesses', open: 'Open', rename: 'Rename', nickname: 'Nickname', save: 'Save', cancel: 'Cancel', error: 'Could not save. Try again.', loading: 'Loading businesses', empty: 'No linked businesses.', type: 'Business type', toSend: (n: number) => `${n} to send`, same: 'Same login also holds', share: (name: string) => `Also send this to ${name}?`, confirm: 'Check answers for this business', results: 'Results by business', retry: 'Try again', shared: 'File sent', status: { progress: 'In progress', with_us: 'With us', nothing: 'Nothing to send', complete: 'Complete', profile: 'Complete profile', referral: 'A person will contact you' } },
+  ar: { heading: 'منشآتك', business: 'المنشأة', all: 'كل المنشآت', open: 'فتح', rename: 'تغيير الاسم', nickname: 'الاسم المختصر', save: 'حفظ', cancel: 'إلغاء', error: 'تعذّر الحفظ. حاول مجددًا.', loading: 'جارٍ تحميل المنشآت', empty: 'لا توجد منشآت مرتبطة.', type: 'نوع المنشأة', toSend: (n: number) => `${n} للإرسال`, same: 'نفس الحساب يضم أيضًا', share: (name: string) => `هل ترسل هذا أيضًا إلى ${name}؟`, confirm: 'تحقّق من الإجابات لهذه المنشأة', results: 'النتائج حسب المنشأة', retry: 'حاول مجددًا', shared: 'تم إرسال الملف', status: { progress: 'قيد المتابعة', with_us: 'لدينا', nothing: 'لا شيء للإرسال', complete: 'مكتملة', profile: 'أكمل الملف التعريفي', referral: 'سيتواصل معك شخص' } },
+} as const;

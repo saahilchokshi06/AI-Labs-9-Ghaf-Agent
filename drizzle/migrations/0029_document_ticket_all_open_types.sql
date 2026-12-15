@@ -1,0 +1,5 @@
+DO $$ DECLARE definition text; BEGIN definition:=pg_get_functiondef('public.create_ticket_from_document_check()'::regprocedure); definition:=replace(definition,' AND ticket_type=''document_check'' AND status<>''closed''',' AND status<>''closed'''); EXECUTE definition; definition:=pg_get_functiondef('public.register_document_ticket(uuid)'::regprocedure); definition:=replace(definition,' AND ticket_type=''document_check'' AND status<>''closed''',' AND status<>''closed'''); EXECUTE definition; definition:=pg_get_functiondef('public.create_ticket_from_handover()'::regprocedure); definition:=replace(definition,'BEGIN','BEGIN
+ IF NEW.document_code IS NOT NULL AND NEW.event_source=''document_check'' THEN
+ PERFORM pg_advisory_xact_lock(hashtext(NEW.customer_id||'':''||NEW.document_code));
+ IF EXISTS(SELECT 1 FROM public.tickets WHERE customer_id=NEW.customer_id AND document_code=NEW.document_code AND status<>''closed'' AND merged_into IS NULL) THEN RETURN NEW; END IF;
+ END IF;'); EXECUTE definition; END $$;
