@@ -9,6 +9,7 @@ import { SignInForm } from "@/components/ghaf/AuthForms";
 import { useAppState } from "@/components/ghaf/app-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
+import { signOutState } from "@/lib/sign-out";
 import { getMyAccount } from "@/lib/auth.functions";
 import { isStaffRole } from "@/lib/accounts";
 import { HOME_STRINGS } from "@/lib/home-i18n";
@@ -49,10 +50,11 @@ function Home() {
   useEffect(() => {
     let live = true;
     void (async () => {
+      if (signOutState.active) return;
       const { data } = await supabase.auth.getUser();
-      if (!data.user || !live) return;
+      if (!data.user || !live || signOutState.active) return;
       const viewer = await getMyAccount().catch(() => null);
-      if (!viewer || !live) return;
+      if (!viewer || !live || signOutState.active) return;
       if (isStaffRole(viewer.role)) void navigate({ to: "/staff", replace: true });
       else void navigate({ to: "/review", search, replace: true });
     })();

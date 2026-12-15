@@ -9,6 +9,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, UserRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { signOutState } from "@/lib/sign-out";
 import { AUTH_STRINGS } from "@/lib/auth-i18n";
 import { cn } from "@/lib/utils";
 
@@ -93,12 +94,18 @@ function UserMenu() {
   if (!viewer) return null;
   const label = viewer.role === "customer" && currentCustomer ? `${currentCustomer.business_name} · ${customerId}` : viewer.accountId;
   // One click: sign out and land on the home page, which says so once.
+  // Go home before ending the session: signing out on a signed-in page made its guard send people to /login.
   const signOut = async () => {
-    await queryClient.cancelQueries();
-    queryClient.clear();
-    await supabase.auth.signOut();
+    signOutState.active = true;
     try { sessionStorage.setItem("ghaf-signed-out", "1"); } catch { /* storage blocked */ }
-    void navigate({ to: "/", replace: true });
+    try {
+      await navigate({ to: "/", replace: true });
+      await queryClient.cancelQueries();
+      queryClient.clear();
+      await supabase.auth.signOut();
+    } finally {
+      signOutState.active = false;
+    }
   };
   return (
     <>
