@@ -6,6 +6,7 @@ import { getMyBusinesses, switchBusiness } from '@/lib/businesses.functions';
 import { BUSINESS_STRINGS, businessTypeLabel } from '@/lib/businesses-i18n';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useRef } from 'react';
+import { Check, ChevronsUpDown } from 'lucide-react';
 
 export function useBusinesses() {
   const {viewer} = useAppState(); const fetch = useServerFn(getMyBusinesses);
@@ -20,17 +21,29 @@ export function useOpenBusiness() {
     pending.current=null;
   }});
 }
+/** Sidebar card: the open business on top, a short menu to switch or see them all. */
 export function BusinessSwitcher() {
   const {lang,viewer,customerId}=useAppState(); const b=BUSINESS_STRINGS[lang];
   const {data=[]}=useBusinesses(); const open=useOpenBusiness();
   if(viewer?.role!=='customer') return null;
   const active=data.find(r=>r.customerId===customerId);
-  return <div className="max-w-full">
-    <DropdownMenu><DropdownMenuTrigger asChild><button type="button" className="min-h-11 max-w-full rounded-full border border-border bg-card px-4 py-2 text-start text-sm font-semibold" disabled={open.isPending}>{b.business}: {active?.nickname??customerId}</button></DropdownMenuTrigger>
-    <DropdownMenuContent className="max-w-[calc(100vw-2rem)]">
-      {data.map(row=><DropdownMenuItem key={row.customerId} className="min-h-11 whitespace-normal" onSelect={()=>{if(row.customerId!==customerId) open.mutate(row.customerId);}}><span>{row.nickname}<br/><span className="text-xs text-muted-foreground">{businessTypeLabel(row.businessType,lang)} · {row.customerId}</span></span></DropdownMenuItem>)}
-      <DropdownMenuSeparator/><DropdownMenuItem asChild className="min-h-11"><Link to="/businesses">{b.all}</Link></DropdownMenuItem>
+  const name=active?.nickname??customerId;
+  const initials=(name.match(/[\p{L}\p{N}]+/gu)??[]).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'·';
+  return <div className="w-full">
+    <DropdownMenu><DropdownMenuTrigger asChild>
+      <button type="button" aria-label={`${b.business}: ${name}`} className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-border bg-card p-2.5 text-start shadow-sm transition-colors hover:bg-tint" disabled={open.isPending}>
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-[0.8125rem] font-extrabold text-lime" aria-hidden="true">{initials}</span>
+        <span className="min-w-0 flex-1 leading-tight"><span className="block truncate text-sm font-bold">{name}</span><span className="block text-[0.75rem] text-muted-foreground" dir="ltr">{customerId}</span></span>
+        <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="start" className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-64 max-w-[calc(100vw-2rem)] rounded-2xl p-1.5">
+      {data.map(row=><DropdownMenuItem key={row.customerId} className="min-h-12 gap-3 rounded-xl whitespace-normal" onSelect={()=>{if(row.customerId!==customerId) open.mutate(row.customerId);}}>
+        <span className="min-w-0 flex-1"><span className="block font-semibold">{row.nickname}</span><span className="text-xs text-muted-foreground">{businessTypeLabel(row.businessType,lang)} · {row.customerId}</span></span>
+        {row.customerId===customerId&&<Check className="size-4 shrink-0 text-primary" aria-hidden="true"/>}
+      </DropdownMenuItem>)}
+      <DropdownMenuSeparator/><DropdownMenuItem asChild className="min-h-11 rounded-xl font-semibold"><Link to="/businesses">{b.all}</Link></DropdownMenuItem>
     </DropdownMenuContent></DropdownMenu>
-    {open.isError&&<p role="alert" className="text-sm text-destructive">{b.error}</p>}
+    {open.isError&&<p role="alert" className="mt-1 text-sm text-destructive">{b.error}</p>}
   </div>;
 }

@@ -7,12 +7,10 @@ import { STRINGS } from "@/lib/i18n";
 const STRINGS_SAMPLE = { en: STRINGS.en.sampleTag, ar: STRINGS.ar.sampleTag };
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { UserRound } from "lucide-react";
+import { LogOut, UserRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AUTH_STRINGS } from "@/lib/auth-i18n";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { BusinessSwitcher } from './BusinessSwitcher';
 
 function Segmented({ items }: { items: { label: string; active: boolean; onClick?: () => void; to?: "/review" | "/staff" }[] }) {
   return (
@@ -51,7 +49,6 @@ export function TopBar({ action, below }: { action?: React.ReactNode; below?: Re
           {t.prototype}
         </span>
         <div className="flex flex-wrap items-center gap-2">
-          <BusinessSwitcher />
           <UserMenu />
           {action}
           <button
@@ -95,31 +92,26 @@ function UserMenu() {
   const queryClient = useQueryClient();
   if (!viewer) return null;
   const label = viewer.role === "customer" && currentCustomer ? `${currentCustomer.business_name} · ${customerId}` : viewer.accountId;
+  // One click: sign out and land on the home page, which says so once.
   const signOut = async () => {
     await queryClient.cancelQueries();
     queryClient.clear();
     await supabase.auth.signOut();
-    void navigate({ to: "/login", replace: true });
+    try { sessionStorage.setItem("ghaf-signed-out", "1"); } catch { /* storage blocked */ }
+    void navigate({ to: "/", replace: true });
   };
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button type="button" aria-label={a.account} className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 text-[0.8125rem] font-semibold text-foreground transition-colors hover:bg-tint">
-          <UserRound className="h-4 w-4 shrink-0" />
-          <span className="min-w-0 text-start">{label}</span>
-          {viewer.role === "customer" && currentCustomer?.is_sample && (
-            <span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0.5 text-[0.75rem] font-medium text-muted-foreground">{STRINGS_SAMPLE[lang]}</span>
-          )}
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">
-        <DropdownMenuLabel className="space-y-0.5">
-          <span className="block text-sm font-semibold">{viewer.accountId}</span>
-          <span className="block text-[0.8125rem] font-normal text-muted-foreground">{a.roles[viewer.role]}</span>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem className="min-h-11" onSelect={() => { void signOut(); }}>{a.signOut}</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <span title={a.roles[viewer.role]} className="hidden min-h-11 max-w-[18rem] items-center gap-2 rounded-full border border-border bg-card px-3.5 py-2 text-[0.8125rem] font-semibold text-foreground sm:inline-flex">
+        <UserRound className="h-4 w-4 shrink-0" />
+        <span className="min-w-0 truncate text-start">{label}</span>
+        {viewer.role === "customer" && currentCustomer?.is_sample && (
+          <span className="shrink-0 rounded-full border border-border bg-muted px-2 py-0.5 text-[0.75rem] font-medium text-muted-foreground">{STRINGS_SAMPLE[lang]}</span>
+        )}
+      </span>
+      <button type="button" onClick={() => { void signOut(); }} className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-[0.8125rem] font-semibold text-primary-foreground transition-colors hover:bg-primary/90">
+        <LogOut className="h-4 w-4 shrink-0 rtl:-scale-x-100" />{a.signOut}
+      </button>
+    </>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { Bell, Check, ChevronLeft, ChevronRight, Clock, FileText, Lightbulb, Mail, Upload } from "lucide-react";
+import { Archive, Bell, Check, ChevronLeft, ChevronRight, FileText, Lightbulb, Mail, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -14,7 +14,7 @@ import {
 import type { CheckResult } from "@/lib/document-check";
 import { type ReviewRow } from "@/lib/review";
 import { reviewProgress } from "@/lib/review-progress";
-import { addWorkingHours, dueUrgency, formatDueDateTime, workingHoursBetween } from "@/lib/working-hours";
+import { cutoffText } from "@/lib/cutoff";
 import { cn } from "@/lib/utils";
 import { useAppState } from "./app-state";
 import { OutcomeBanner } from "./OutcomeBanner";
@@ -34,6 +34,7 @@ export function CustomerOverview({
   slotOutcomes,
   inReview,
   onUpload,
+  onOpenVault,
   onPerson,
 }: {
   total: number;
@@ -46,6 +47,7 @@ export function CustomerOverview({
   slotOutcomes: Record<string, string | null>;
   inReview: boolean;
   onUpload: (doc: string) => void;
+  onOpenVault: () => void;
   onPerson: () => void;
 }) {
   const { t, lang, customerId, currentCustomer } = useAppState();
@@ -136,10 +138,9 @@ export function CustomerOverview({
   const activeLine = lines[safeIndex];
   const activeDoc = activeLine?.row;
 
-  const completedDate = extras?.completedAt ? new Date(extras.completedAt) : allComplete ? new Date() : null;
-  const clockDue = completedDate ? addWorkingHours(completedDate, 72) : null;
-  const clockHoursLeft = clockDue ? workingHoursBetween(new Date(), clockDue) : null;
-  const clockTone = clockHoursLeft !== null ? dueUrgency(clockHoursLeft) : "normal";
+  // Progress ring: the share of requested documents already sent.
+  const ringPct = nothingRequested ? 100 : pct;
+  const RING = 2 * Math.PI * 62;
 
   return (
     <div className="space-y-5">
@@ -231,75 +232,57 @@ export function CustomerOverview({
         </section>
       )}
 
-      {/* Compact Review summary strip (~120px) (Item 5) */}
-      <section className="rounded-3xl bg-primary px-5 py-4 text-primary-foreground" data-testid="review-summary-strip">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Review summary: progress ring, where things stand, and the next action. */}
+      <section className="relative overflow-hidden rounded-3xl bg-primary p-6 text-primary-foreground md:p-8" data-testid="review-summary-strip">
+        <div aria-hidden="true" className="pointer-events-none absolute -end-20 -top-20 size-64 rounded-full bg-[radial-gradient(circle,rgba(201,240,107,.22),transparent_70%)]" />
+        <div className="relative grid items-center gap-6 sm:grid-cols-[auto_minmax(0,1fr)]">
+          <div className="relative mx-auto size-36" role="progressbar" aria-valuenow={ringPct} aria-valuemin={0} aria-valuemax={100} aria-label={nothingRequested ? t.holdEverything : t.sentOf(sent, total)}>
+            <svg viewBox="0 0 150 150" className="size-full -rotate-90" aria-hidden="true">
+              <circle cx="75" cy="75" r="62" fill="none" strokeWidth="12" className="stroke-primary-foreground/15" />
+              <circle cx="75" cy="75" r="62" fill="none" strokeWidth="12" strokeLinecap="round" className="stroke-lime transition-all duration-500" strokeDasharray={`${(RING * ringPct) / 100} ${RING}`} />
+            </svg>
+            <div className="absolute inset-0 grid place-items-center text-center leading-tight">
+              <span><span className="block text-3xl font-extrabold" dir="ltr">{nothingRequested ? "✓" : `${sent}/${total}`}</span><span className="text-[0.8125rem] text-primary-foreground/75">{nothingRequested ? t.withUs : t.sentWord}</span></span>
+            </div>
+          </div>
           <div className="min-w-0">
-            <p className="text-[0.8125rem] font-medium text-primary-foreground/80">
-              {inReview ? t.yourReview : t.appSummary}{currentCustomer ? ` · ${currentCustomer.business_name} · ${customerId}` : ""}
-            </p>
-            <h2 className="text-xl font-bold">{nothingRequested ? t.nothingToSend : sent === total ? t.allSent : t.onWay}</h2>
+            <p className="text-[0.8125rem] font-medium text-primary-foreground/75">{inReview ? t.yourReview : t.appSummary}</p>
+            <h2 className="mt-1 text-2xl font-extrabold md:text-3xl">{nothingRequested ? t.nothingToSend : sent === total ? t.allSent : t.onWay}</h2>
+            <p className="mt-1 text-sm text-primary-foreground/80">{nothingRequested ? t.holdEverything : t.sentOf(sent, total)}</p>
+            <ol className="mt-3 flex flex-wrap items-center gap-1.5" aria-label={t.yourReview}>
+              {(inReview ? t.steps : t.stepsApp).map((s, i) => (
+                <li key={s} title={s} aria-current={i === step ? "step" : undefined}
+                  className={cn("h-1.5 w-8 rounded-full", i < step ? "bg-lime" : i === step ? "bg-primary-foreground" : "bg-primary-foreground/25")}><span className="sr-only">{s}</span></li>
+              ))}
+              <li className="ms-2 rounded-full bg-lime px-3 py-0.5 text-[0.75rem] font-semibold text-lime-foreground">{nothingRequested ? t.withUs : step >= 2 ? t.withOfficer : t.inProgress}</li>
+            </ol>
+            <div className="mt-5 flex flex-wrap gap-2">
+              {outstanding > 0 && nextPendingDoc && (
+                <Button type="button" onClick={() => onUpload(`${nextPendingDoc.document_code}:${nextPendingLine?.slot ?? 1}`)} className="min-h-11 rounded-full bg-lime font-semibold text-lime-foreground hover:bg-lime/90">
+                  <Upload className="h-4 w-4" />{t.pickUp}
+                </Button>
+              )}
+              <Button type="button" variant="outline" onClick={onOpenVault} className="min-h-11 rounded-full border-primary-foreground/30 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground">
+                <Archive className="h-4 w-4" />{t.openVault}
+              </Button>
+            </div>
           </div>
-          <span className="shrink-0 rounded-full bg-lime px-3 py-1 text-[0.8125rem] font-semibold text-lime-foreground">
-            {nothingRequested ? t.withUs : step >= 2 ? t.withOfficer : t.inProgress}
-          </span>
-        </div>
-        {total > 0 && (
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-primary-foreground/20" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full rounded-full bg-lime transition-all" style={{ width: `${pct}%` }} />
-          </div>
-        )}
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[0.8125rem] text-primary-foreground/85">
-          <span>{nothingRequested ? t.holdEverything : t.sentOf(sent, total)}</span>
-          <ol className="flex items-center gap-2" aria-label={t.yourReview}>
-            {(inReview ? t.steps : t.stepsApp).map((s, i) => {
-              const done = i < step;
-              const current = i === step;
-              return (
-                <li key={s} title={s} aria-current={current ? "step" : undefined} className="flex items-center gap-1">
-                  <span
-                    className={cn(
-                      "inline-block h-2.5 w-2.5 rounded-full",
-                      done ? "bg-lime" : current ? "bg-primary-foreground ring-2 ring-lime/70" : "bg-primary-foreground/30",
-                    )}
-                  />
-                  <span className="sr-only">{s}</span>
-                </li>
-              );
-            })}
-          </ol>
         </div>
       </section>
 
-      {/* 72-hour working-hours timeline (Item 9) */}
-      <section className="rounded-3xl border border-border bg-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Clock className="h-5 w-5 shrink-0 text-primary" />
-            {!allComplete ? (
-              <p className="text-sm font-semibold">{t.waitingOnYou(sent, total)}</p>
-            ) : (
-              <div>
-                <p className="text-[0.8125rem] font-medium text-muted-foreground">{t.clockTitle}</p>
-                <p className="text-base font-bold">{clockDue ? t.clockDueBy(formatDueDateTime(clockDue, lang)) : ""}</p>
-              </div>
-            )}
-          </div>
-          {allComplete && clockHoursLeft !== null && (
-            <span
-              className={cn(
-                "rounded-full px-3 py-1 text-[0.8125rem] font-semibold",
-                clockTone === "overdue" ? "bg-destructive/15 text-destructive"
-                  : clockTone === "amber" ? "bg-warning/25 text-warning-foreground dark:text-warning"
-                    : "bg-tint text-primary",
-              )}
-            >
-              {t.clockHoursLeft(clockHoursLeft)}
-            </span>
-          )}
-        </div>
-        <SourcesToggle sources={[t.clockSource]} />
-      </section>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {([
+          [t.statHeld, heldDocs.length, t.statHeldSub, ""],
+          [t.statToSend, outstanding, t.statToSendSub, outstanding > 0 ? "text-warning-foreground dark:text-warning" : ""],
+          [t.statSent, sent, t.statSentSub, ""],
+        ] as const).map(([label, n, sub, tone]) => (
+          <button key={label} type="button" onClick={onOpenVault} className="rounded-3xl border border-border bg-card p-5 text-start shadow-sm transition-colors hover:bg-tint">
+            <span className="text-sm font-semibold text-muted-foreground">{label}</span>
+            <span className={cn("mt-1 block text-4xl font-extrabold leading-tight", tone)} dir="ltr">{n}</span>
+            <span className="text-[0.8125rem] text-muted-foreground">{sub}</span>
+          </button>
+        ))}
+      </div>
 
       {/* Friendly one-document-at-a-time flow or calm thank-you (Item 6) */}
       {allComplete && total > 0 ? (
@@ -345,6 +328,7 @@ export function CustomerOverview({
             <h3 className="text-lg font-bold">{docName(activeDoc.document_code, activeDoc.document_type, lang)}{activeLine && lineLabel(activeLine) ? ` · ${lineLabel(activeLine)}` : ""}</h3>
             <ExtraRequestInfo request={activeDoc.extraRequest} />
             {!activeDoc.extraRequest && <p className="text-sm text-muted-foreground">{activeDoc.why_not_valid_or_current}</p>}
+            {cutoffText(activeDoc.rule, lang) && <p className="text-sm font-semibold text-primary">{cutoffText(activeDoc.rule, lang)}</p>}
             {(lang === "ar" ? activeDoc.ruleTextAr : activeDoc.ruleTextEn) ? <p className="text-sm">{lang === "ar" ? activeDoc.ruleTextAr : activeDoc.ruleTextEn}</p> : activeDoc.rule && (
               <p className="text-[0.8125rem] text-muted-foreground">
                 {t.needs}: {activeDoc.rule.valid_rule}. {t.issuedWithin}: {activeDoc.rule.issued_within}.
@@ -394,6 +378,7 @@ export function CustomerOverview({
                     {label && <p className="text-[0.8125rem] font-medium text-primary">{label}</p>}
                     <ExtraRequestInfo request={d.extraRequest} />
                     {!d.extraRequest && <p className="text-sm text-muted-foreground">{d.why_not_valid_or_current}</p>}
+                    {cutoffText(d.rule, lang) && <p className="text-sm font-semibold text-primary">{cutoffText(d.rule, lang)}</p>}
                     {(lang === "ar" ? d.ruleTextAr : d.ruleTextEn) ? <p className="text-sm">{lang === "ar" ? d.ruleTextAr : d.ruleTextEn}</p> : d.rule && (
                       <p className="mt-1 text-[0.8125rem] text-muted-foreground">
                         {t.needs}: {d.rule.valid_rule}. {t.issuedWithin}: {d.rule.issued_within}.

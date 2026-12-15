@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useAppState } from "./app-state";
+import { plainSource } from "@/lib/plain-source";
 
+/** "Where this comes from": the same citation, in words a customer understands (no file or document codes). */
 export function SourcesToggle({ sources }: { sources: string[] }) {
-  const { t } = useAppState();
+  const { t, lang } = useAppState();
   const [open, setOpen] = useState(false);
-  const unique = [...new Set(sources.filter(Boolean))];
+  const unique = [...new Set(sources.filter(Boolean).map((s) => plainSource(s, lang)).filter(Boolean))];
   if (unique.length === 0) return null;
   return (
     <div className="pt-3">
