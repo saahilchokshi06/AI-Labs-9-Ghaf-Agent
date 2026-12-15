@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { CalendarPlus, KeyRound, ShieldCheck } from "lucide-react";
+import { CalendarPlus, Eye, KeyRound, ShieldCheck } from "lucide-react";
 import { differenceInCalendarDays, parseISO } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { recordReminderIfAllowed } from "@/lib/customer-extras.functions";
 import { buildIcsContent, expiryChipTone, renewByDate } from "@/lib/reminders";
-import { getVaultData, requestVaultOtp, verifyVaultOtp, type VaultAccessEntry, type VaultDocument } from "@/lib/vault.functions";
+import { getVaultData, getVaultDocumentPreview, logVaultDownload, requestVaultOtp, verifyVaultOtp, type VaultAccessEntry, type VaultDocument } from "@/lib/vault.functions";
+import { DOCUMENTS_STRINGS, docName } from "@/lib/documents-i18n";
+import { DocumentPreviewDialog, type PreviewSource } from "./DocumentPreviewDialog";
 import { cn } from "@/lib/utils";
 import { useAppState } from "./app-state";
 import { SourcesToggle } from "./SourcesToggle";
@@ -25,11 +27,39 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
   const [docs, setDocs] = useState<VaultDocument[]>([]);
   const [accessLog, setAccessLog] = useState<VaultAccessEntry[]>([]);
   const [expiringAlert, setExpiringAlert] = useState<{ doc: string; expiry: string; renewBy: string } | null>(null);
+  const [preview, setPreview] = useState<{ doc: VaultDocument; source: PreviewSource } | null>(null);
+  const nameOf = (doc: VaultDocument) => docName(doc.document_code, doc.document_type, lang);
 
   const reqOtp = useServerFn(requestVaultOtp);
   const verOtp = useServerFn(verifyVaultOtp);
   const loadVault = useServerFn(getVaultData);
   const logRem = useServerFn(recordReminderIfAllowed);
+  const previewFn = useServerFn(getVaultDocumentPreview);
+  const downloadLogFn = useServerFn(logVaultDownload);
+
+  const openDocument = async (doc: VaultDocument) => {
+    if (!challengeId || !customerId) return;
+    setPreview({ doc, source: { status: "loading" } });
+    try {
+      const res = await previewFn({ data: { customerId, challengeId, documentCode: doc.document_code } });
+      setAccessLog((log) => [res.logged, ...log]);
+      setPreview((p) => p && p.doc.document_code === doc.document_code ? { doc, source: res.kind === "file"
+        ? { status: "file", url: res.url, mimeType: res.mimeType, fileName: res.fileName }
+        : { status: "sample", code: doc.document_code, docName: nameOf(doc), customerId, validUntil: doc.held_expiry_date } } : p);
+    } catch {
+      setPreview((p) => p && p.doc.document_code === doc.document_code ? { doc, source: { status: "error" } } : p);
+    }
+  };
+  const onDownloaded = () => {
+    if (!preview || !challengeId || !customerId) return;
+    void downloadLogFn({ data: { customerId, challengeId, documentCode: preview.doc.document_code } })
+      .then((entry) => setAccessLog((log) => [entry, ...log])).catch(() => {});
+  };
+  const logLabel = (method: string) => {
+    const [kind, code] = method.split(":");
+    const name = code ? docName(code, docs.find((x) => x.document_code === code)?.document_type ?? null, lang) : "";
+    return kind === "view" ? v.logViewed(name) : kind === "download" ? v.logDownloaded(name) : kind === "email_otp" ? v.logOpened : method;
+  };
 
   useEffect(() => {
     setUnlocked(false);
@@ -39,6 +69,7 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
     setDocs([]);
     setAccessLog([]);
     setExpiringAlert(null);
+    setPreview(null);
     setError("");
   }, [customerId]);
 
@@ -74,11 +105,11 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
       const soon = data.documents.find((d) => {
         if (!d.held_expiry_date) return false;
         const days = differenceInCalendarDays(parseISO(d.held_expiry_date), today);
-        return days < 90;
+        return days >= 0 && days < 90;
       });
       if (soon && soon.held_expiry_date) {
         const rDate = renewByDate(soon.held_expiry_date, soon.document_code);
-        setExpiringAlert({ doc: soon.document_type ?? soon.document_code, expiry: soon.held_expiry_date, renewBy: rDate });
+        setExpiringAlert({ doc: docName(soon.document_code, soon.document_type, lang), expiry: soon.held_expiry_date, renewBy: rDate });
         void logRem({
           data: {
             customerId: customerId,
@@ -109,7 +140,7 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
   };
 
   return (
-    <div className="space-y-6">
+    <div id="vault-held" className="scroll-mt-24 space-y-6">
       {embedded ? <h2 className="text-xl font-bold">{v.renewalTitle}</h2> : <header>
         <p className="text-[0.8125rem] font-medium text-muted-foreground">{t.breadcrumb}</p>
         <h1 className="mt-2 text-3xl font-extrabold md:text-4xl">{v.heading}</h1>
@@ -173,10 +204,10 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
                 return (
                   <li key={d.document_code} className="flex flex-wrap items-center justify-between gap-3 py-4">
                     <div className="min-w-0 flex-1 space-y-1">
-                      <p className="font-semibold">{d.document_type ?? d.document_code}</p>
+                      <p className="font-semibold">{nameOf(d)}</p>
                       <div className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-muted-foreground">
-                        <span>{exp ? `${v.validUntil}: ${exp}` : v.noExpiry}</span>
-                        {rDate && <span>· {v.renewBy}: {rDate}</span>}
+                        <span>{days !== null && days < 0 ? v.expiredSince(exp ?? "") : exp ? `${v.validUntil}: ${exp}` : v.noExpiry}</span>
+                        {rDate && days !== null && days >= 0 && <span>· {v.renewBy}: {rDate}</span>}
                         {days !== null && (
                           <span
                             className={cn(
@@ -186,17 +217,22 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
                                   : "bg-success/15 text-success",
                             )}
                           >
-                            {days < 0 ? `${Math.abs(days)}d` : `${days}d`}
+                            {days < 0 ? v.expired : v.daysLeft(days)}
                           </span>
                         )}
                       </div>
                     </div>
-                    {rDate && (
-                      <Button type="button" variant="outline" onClick={() => downloadIcs(d, rDate)} className="min-h-11 rounded-full">
-                        <CalendarPlus className="h-4 w-4 shrink-0" />
-                        {v.addToCalendar}
+                    <div className="flex flex-wrap gap-2">
+                      {rDate && days !== null && days >= 0 && (
+                        <Button type="button" variant="outline" onClick={() => downloadIcs(d, rDate)} className="min-h-11 rounded-full">
+                          <CalendarPlus className="h-4 w-4 shrink-0" />
+                          {v.addToCalendar}
+                        </Button>
+                      )}
+                      <Button type="button" onClick={() => void openDocument(d)} className="min-h-11 rounded-full font-semibold" data-testid={`vault-view-${d.document_code}`}>
+                        <Eye className="h-4 w-4 shrink-0" />{DOCUMENTS_STRINGS[lang].view}
                       </Button>
-                    )}
+                    </div>
                   </li>
                 );
               })}
@@ -212,7 +248,7 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
               <ul className="divide-y divide-border text-[0.8125rem]">
                 {accessLog.map((entry) => (
                   <li key={entry.id} className="flex flex-wrap justify-between gap-2 py-2">
-                    <span>{entry.auth_method === "email_otp" ? (lang === "ar" ? "رمز لمرة واحدة" : "Email one-time code") : entry.auth_method}</span>
+                    <span>{logLabel(entry.auth_method)}</span>
                     <span className="text-muted-foreground">{entry.viewed_at.slice(0, 16).replace("T", " ")}</span>
                   </li>
                 ))}
@@ -226,6 +262,9 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
         <h2 className="text-base font-bold">{v.uaePassTitle}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{v.uaePassBody}</p>
       </section>
+
+      <DocumentPreviewDialog open={Boolean(preview)} onOpenChange={(o) => !o && setPreview(null)}
+        title={preview ? nameOf(preview.doc) : ""} source={preview?.source ?? { status: "loading" }} onDownloaded={onDownloaded} />
 
       <Dialog open={Boolean(expiringAlert)} onOpenChange={(o) => !o && setExpiringAlert(null)}>
         <DialogContent className="max-w-md rounded-3xl">

@@ -17,6 +17,68 @@ export interface VaultDocument {
   held_still_valid_and_current_at_review: string | null;
 }
 
+/** A verified code opens the vault for one hour. */
+async function requireOpenVault(customerId: string, challengeId: string): Promise<void> {
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const { data: challenge } = await supabaseAdmin
+    .from('vault_otp_codes')
+    .select('id, used_at')
+    .eq('id', challengeId)
+    .eq('customer_id', customerId)
+    .not('used_at', 'is', null)
+    .maybeSingle();
+  if (!challenge || !challenge.used_at || Date.now() - new Date(challenge.used_at).getTime() > 60 * 60_000) {
+    throw new Error('Vault session expired. Please verify again.');
+  }
+}
+
+/** Access log rows: 'email_otp' for opening the vault, 'view:TL' / 'download:TL' for one document. */
+async function logVaultAccess(customerId: string, method: string): Promise<VaultAccessEntry> {
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const viewedAt = new Date().toISOString();
+  const { data: row } = await supabaseAdmin.from('vault_access_log')
+    .insert({ customer_id: customerId, auth_method: method, viewed_at: viewedAt }).select('id').maybeSingle();
+  return { id: row?.id ?? `${method}-${viewedAt}`, auth_method: method, viewed_at: viewedAt };
+}
+
+const vaultDocInput = (d: unknown) =>
+  z.object({ customerId: customerIdSchema, challengeId: z.uuid(), documentCode: z.string().regex(/^[A-Z0-9_]{2,12}$/) }).strict().parse(d);
+
+/** The file behind a held document, or 'sample' when Ghaf holds it but this prototype has no copy of the file. */
+export type VaultPreview =
+  | { kind: 'file'; url: string; mimeType: string; fileName: string; logged: VaultAccessEntry }
+  | { kind: 'sample'; logged: VaultAccessEntry };
+
+/** Open one held document. Needs a verified vault code; every view is logged. */
+export const getVaultDocumentPreview = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(vaultDocInput)
+  .handler(async ({ data, context }): Promise<VaultPreview> => {
+    const { requireCustomer } = await import('./viewer.server'); await requireCustomer(context, data.customerId);
+    await requireOpenVault(data.customerId, data.challengeId);
+    const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+    const { data: held } = await supabaseAdmin.from('periodic_review').select('document_code')
+      .eq('customer_id', data.customerId).eq('document_code', data.documentCode).eq('ghaf_holds_document', 'Yes').limit(1);
+    if (!held?.length) throw new Error('This document is not in your vault.');
+    const { buildDocumentSlots, signedPreviewUrl } = await import('./documents.server');
+    const { slots, history } = await buildDocumentSlots(data.customerId);
+    const latest = slots.find((s) => s.documentCode === data.documentCode && s.latest)?.latest;
+    const row = latest ? history.find((h) => h.id === latest.id) : undefined;
+    const logged = await logVaultAccess(data.customerId, `view:${data.documentCode}`);
+    if (!latest || !row) return { kind: 'sample', logged };
+    return { kind: 'file', url: await signedPreviewUrl(row.file_path), mimeType: row.mime_type, fileName: row.file_name, logged };
+  });
+
+/** Record a download from the vault. */
+export const logVaultDownload = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(vaultDocInput)
+  .handler(async ({ data, context }): Promise<VaultAccessEntry> => {
+    const { requireCustomer } = await import('./viewer.server'); await requireCustomer(context, data.customerId);
+    await requireOpenVault(data.customerId, data.challengeId);
+    return logVaultAccess(data.customerId, `download:${data.documentCode}`);
+  });
+
 export interface VaultAccessEntry {
   id: string;
   auth_method: string;
@@ -93,17 +155,8 @@ export const getVaultData = createServerFn({ method: 'POST' })
     const { requireCustomer } = await import('./viewer.server'); await requireCustomer(context, data.customerId);
     const { loadProfile } = await import('./review.server'); const { profileUnlocked } = await import('./checklist');
     if (!profileUnlocked(await loadProfile(data.customerId))) throw new Error('Finish your profile first.');
+    await requireOpenVault(data.customerId, data.challengeId);
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-    const { data: challenge } = await supabaseAdmin
-      .from('vault_otp_codes')
-      .select('id, used_at')
-      .eq('id', data.challengeId)
-      .eq('customer_id', data.customerId)
-      .not('used_at', 'is', null)
-      .maybeSingle();
-    if (!challenge || !challenge.used_at || Date.now() - new Date(challenge.used_at).getTime() > 60 * 60_000) {
-      throw new Error('Vault session expired. Please verify again.');
-    }
     const [{ data: docs, error: dErr }, { data: logs, error: lErr }] = await Promise.all([
       supabaseAdmin
         .from('periodic_review')
