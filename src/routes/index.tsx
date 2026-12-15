@@ -1,7 +1,7 @@
 import type React from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, Clock, FileText, MessageCircle } from "lucide-react";
+import { ArrowRight, Check, Clock, FileText, MessageCircle, X } from "lucide-react";
 import { TopBar } from "@/components/ghaf/TopBar";
 import { HomeGlobe } from "@/components/ghaf/HomeGlobe";
 import { PublicChat } from "@/components/ghaf/PublicChat";
@@ -40,6 +40,9 @@ function Home() {
   const search = Route.useSearch();
   const [chatOpen, setChatOpen] = useState(false);
   const [forgotShown, setForgotShown] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
+  // Sign-out lands here (TopBar sets the flag), so say so once.
+  useEffect(() => { try { if (sessionStorage.getItem("ghaf-signed-out")) { sessionStorage.removeItem("ghaf-signed-out"); setSignedOut(true); } } catch { /* storage blocked */ } }, []);
   const cardRef = useRef<HTMLDivElement>(null);
 
   // Session lives in browser storage, so the signed-in redirect runs after load.
@@ -74,6 +77,12 @@ function Home() {
         }
       />
       <main className="flex-1">
+        {signedOut && (
+          <div role="status" className="mx-auto mt-4 flex max-w-[80rem] items-center gap-3 px-4 md:px-6">
+            <p className="flex flex-1 items-center gap-2 rounded-2xl bg-tint px-4 py-3 text-sm font-semibold text-primary"><Check className="h-4 w-4 shrink-0" aria-hidden="true" />{h.signedOut}
+              <button type="button" onClick={() => setSignedOut(false)} aria-label={h.dismiss} className="ms-auto grid min-h-11 min-w-11 place-items-center rounded-full hover:bg-background/60"><X className="h-4 w-4" /></button></p>
+          </div>
+        )}
         <section className="bg-linear-to-b from-tint to-background">
           <div className="mx-auto grid max-w-[80rem] gap-10 px-4 py-12 md:px-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start">
             <div className="min-w-0">

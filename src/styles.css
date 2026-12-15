@@ -199,3 +199,16 @@
     color: var(--color-foreground);
   }
 }
+
+/* Home globe motion (decorative). Off under prefers-reduced-motion. */
+@keyframes gg-spin { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(-1); } }
+@keyframes gg-dash { to { stroke-dashoffset: -24; } }
+@keyframes gg-ping { 0% { transform: scale(1); opacity: .85; } 100% { transform: scale(3.4); opacity: 0; } }
+@keyframes gg-bob { 50% { translate: 0 -6px; } }
+.ghaf-globe .gg-meridian { transform-box: fill-box; transform-origin: center; animation: gg-spin 14s ease-in-out infinite; }
+.ghaf-globe .gg-flow { stroke-dasharray: 5 7; animation: gg-dash 2.4s linear infinite; }
+.ghaf-globe .gg-pulse { transform-box: fill-box; transform-origin: center; animation: gg-ping 2.4s ease-out infinite; }
+.ghaf-globe .gg-float { animation: gg-bob 6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .ghaf-globe .gg-meridian, .ghaf-globe .gg-flow, .ghaf-globe .gg-pulse, .ghaf-globe .gg-float { animation: none; }
+}
