@@ -83,7 +83,7 @@ function Home() {
               <button type="button" onClick={() => setSignedOut(false)} aria-label={h.dismiss} className="ms-auto grid min-h-11 min-w-11 place-items-center rounded-full hover:bg-background/60"><X className="h-4 w-4" /></button></p>
           </div>
         )}
-        <section className="bg-linear-to-b from-tint to-background">
+        <section className="bg-card">
           <div className="mx-auto grid max-w-[80rem] gap-10 px-4 py-12 md:px-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start">
             <div className="min-w-0">
               <p className="text-[0.75rem] font-semibold uppercase tracking-[0.25em] text-muted-foreground">{h.eyebrow}</p>

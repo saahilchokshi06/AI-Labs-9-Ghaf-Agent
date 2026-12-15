@@ -1,54 +1,82 @@
+import { useEffect, useRef } from "react";
 import { HOME_STRINGS } from "@/lib/home-i18n";
 import type { Lang } from "@/lib/i18n";
 
-const PILLS: { code: string; sign: string; x: number; y: number; hub?: boolean }[] = [
-  { code: "AED", sign: "د.إ", x: 50, y: 3, hub: true }, { code: "EUR", sign: "€", x: 9, y: 17 }, { code: "GBP", sign: "£", x: 91, y: 17 },
-  { code: "USD", sign: "$", x: 5, y: 52 }, { code: "SAR", sign: "ر.س", x: 95, y: 52 }, { code: "INR", sign: "₹", x: 16, y: 88 }, { code: "CNY", sign: "¥", x: 84, y: 88 },
-];
-// Gold routes from the UAE hub to the other markets on the sphere.
-const ROUTES = ["M240 192 Q200 110 150 128", "M240 192 Q212 120 182 112", "M240 192 Q160 120 86 160", "M240 192 Q262 170 274 222", "M240 192 Q300 130 322 178"];
-const STOPS: [number, number][] = [[150, 128], [182, 112], [86, 160], [274, 222], [322, 178]];
+const PILLS = ["AED", "EUR", "GBP", "SAR", "CNY", "INR", "USD"];
+const C = 200, R = 140;                               // sphere centre and radius (viewBox units)
+const OX = 188, OY = 56, TILT = (-14 * Math.PI) / 180; // currency orbit and its tilt
+const VB_Y = 30;                                      // viewBox starts at y=30 (crops empty space)
+const PARALLELS = [-0.72, -0.4, 0, 0.4, 0.72];
 
-/** Decorative drawing only; it states no facts about currencies. Motion stops under prefers-reduced-motion. */
+const orbitPoint = (a: number): [number, number] => {
+  const x = OX * Math.cos(a), y = OY * Math.sin(a);
+  return [C + x * Math.cos(TILT) - y * Math.sin(TILT), C + x * Math.sin(TILT) + y * Math.cos(TILT)];
+};
+const arc = (a0: number, a1: number) =>
+  Array.from({ length: 61 }, (_, i) => orbitPoint(a0 + ((a1 - a0) * i) / 60)).map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
+const BACK = arc(Math.PI, 2 * Math.PI);
+const FRONT = arc(0, Math.PI);
+
+/**
+ * Decorative line globe: a full sphere whose meridians turn, with currency labels revolving on a tilted orbit
+ * (smaller and fainter behind the sphere). States no facts about currencies. Still under prefers-reduced-motion.
+ */
 export function HomeGlobe({ lang }: { lang: Lang }) {
   const h = HOME_STRINGS[lang];
+  const stage = useRef<HTMLDivElement>(null);
+  const meridians = useRef<(SVGEllipseElement | null)[]>([]);
+  const pills = useRef<(HTMLSpanElement | null)[]>([]);
+
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let t = 0, last: number | null = null, raf = 0;
+    const draw = () => {
+      const w = el.clientWidth / 400;
+      meridians.current.forEach((m, i) => m?.setAttribute("rx", String(Math.abs(Math.sin(t * 0.35 + (i * Math.PI) / 6)) * R)));
+      pills.current.forEach((p, i) => {
+        if (!p) return;
+        const a = t * 0.22 + (i * 2 * Math.PI) / PILLS.length;
+        const [x, y] = orbitPoint(a), z = Math.sin(a); // z > 0: in front of the sphere
+        p.style.transform = `translate(${x * w}px, ${(y - VB_Y) * w}px) translate(-50%, -50%) scale(${(0.82 + 0.09 * (z + 1)).toFixed(3)})`;
+        p.style.opacity = (0.55 + 0.225 * (z + 1)).toFixed(2);
+        p.style.zIndex = z > 0 ? "5" : "1";
+      });
+    };
+    const frame = (now: number) => {
+      if (last !== null && !still.matches) t += (now - last) / 1000;
+      last = now; draw(); raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    const ro = new ResizeObserver(draw);
+    ro.observe(el);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+  }, []);
+
+  const orbit = (d: string, z: string) => (
+    <svg viewBox={`0 ${VB_Y} 400 340`} className={`absolute inset-0 h-full w-full overflow-visible text-primary/30 ${z}`} aria-hidden="true">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.6" strokeDasharray="2 5" strokeLinecap="round" />
+    </svg>
+  );
+
   return (
-    <figure className="ghaf-globe relative mx-auto mt-10 aspect-square w-full max-w-[26rem]" aria-label={h.globeAlt} dir="ltr">
-      <svg viewBox="0 0 400 400" className="block h-full w-full overflow-visible" aria-hidden="true">
-        <defs>
-          <radialGradient id="gg-sphere" cx="36%" cy="30%" r="78%"><stop offset="0" stopColor="#5A9A77" /><stop offset=".5" stopColor="#1E4D3A" /><stop offset="1" stopColor="#0A2117" /></radialGradient>
-          <radialGradient id="gg-glow" cx="50%" cy="50%" r="50%"><stop offset=".74" stopColor="#6FB58C" stopOpacity=".45" /><stop offset="1" stopColor="#6FB58C" stopOpacity="0" /></radialGradient>
-          <pattern id="gg-dots" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#fff" fillOpacity=".14" /></pattern>
-          <clipPath id="gg-clip"><circle cx="200" cy="200" r="150" /></clipPath>
-          <clipPath id="gg-front"><rect x="0" y="200" width="400" height="200" /></clipPath>
-        </defs>
-        <circle cx="200" cy="200" r="198" fill="url(#gg-glow)" />
-        <g transform="rotate(-14 200 200)"><ellipse className="gg-flow" cx="200" cy="200" rx="188" ry="50" fill="none" stroke="#C9F06B" strokeOpacity=".45" strokeWidth="1.4" /></g>
-        <g clipPath="url(#gg-clip)">
-          <circle cx="200" cy="200" r="150" fill="url(#gg-sphere)" />
-          <rect x="50" y="50" width="300" height="300" fill="url(#gg-dots)" />
-          <g fill="none" stroke="#fff" strokeOpacity=".14">
-            <ellipse cx="200" cy="200" rx="150" ry="22" /><ellipse cx="200" cy="125" rx="130" ry="17" /><ellipse cx="200" cy="275" rx="130" ry="17" />
-            <ellipse cx="200" cy="75" rx="83" ry="10" /><ellipse cx="200" cy="325" rx="83" ry="10" />
-          </g>
-          <g fill="none" stroke="#fff" strokeOpacity=".22">
-            {[0, 1, 2, 3, 4, 5].map((i) => <ellipse key={i} className="gg-meridian" cx="200" cy="200" rx="150" ry="150" style={{ animationDelay: `${(-i * 14) / 6}s` }} />)}
-          </g>
-          <g fill="none" stroke="#C9F06B" strokeWidth="1.8" strokeLinecap="round">
-            {ROUTES.map((d, i) => <path key={d} className="gg-flow" d={d} style={{ animationDelay: `${-i * 0.5}s` }} />)}
-          </g>
-          <g fill="#F2F7EE">{STOPS.map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="3.2" />)}</g>
-          <ellipse cx="150" cy="125" rx="78" ry="48" fill="#fff" fillOpacity=".07" />
+    <figure ref={stage} className="relative mx-auto mt-8 aspect-[400/340] w-full max-w-[36rem]" aria-label={h.globeAlt} dir="ltr">
+      {orbit(BACK, "z-0")}
+      <svg viewBox={`0 ${VB_Y} 400 340`} className="absolute inset-0 z-[2] h-full w-full overflow-visible text-primary/25" aria-hidden="true">
+        <g fill="none" stroke="currentColor" strokeWidth="1.2">
+          <circle cx={C} cy={C} r={R} />
+          {PARALLELS.map((f) => { const rx = R * Math.sqrt(1 - f * f); return <ellipse key={f} cx={C} cy={C + f * R} rx={rx} ry={rx * 0.16} />; })}
+          {Array.from({ length: 6 }, (_, i) => <ellipse key={i} ref={(n) => { meridians.current[i] = n; }} cx={C} cy={C} rx={R * Math.abs(Math.sin((i * Math.PI) / 6))} ry={R} />)}
+          <line x1={C} y1={C - R} x2={C} y2={C + R} />
         </g>
-        <circle cx="200" cy="200" r="150" fill="none" stroke="#A7D6B9" strokeOpacity=".6" strokeWidth="1.2" />
-        <circle className="gg-pulse" cx="240" cy="192" r="6" fill="#C9F06B" />
-        <circle cx="240" cy="192" r="6" fill="#C9F06B" stroke="#0F2E22" strokeWidth="2" />
-        <g transform="rotate(-14 200 200)" clipPath="url(#gg-front)"><ellipse className="gg-flow" cx="200" cy="200" rx="188" ry="50" fill="none" stroke="#C9F06B" strokeWidth="1.8" /></g>
       </svg>
-      <figcaption className="sr-only" dir="auto">{h.world}</figcaption>
-      {PILLS.map((p, i) => (
-        <span key={p.code} className="gg-float absolute inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card py-1 ps-1 pe-3 text-[0.75rem] font-semibold shadow-sm" style={{ left: `${p.x}%`, top: `${p.y}%`, animationDelay: `${-i * 0.9}s` }} aria-hidden="true">
-          <span className={p.hub ? "grid h-6 min-w-6 place-items-center rounded-full bg-lime px-1 text-[0.6875rem] text-lime-foreground" : "grid h-6 min-w-6 place-items-center rounded-full bg-primary px-1 text-[0.6875rem] text-primary-foreground"}>{p.sign}</span>{p.code}
+      <figcaption className="absolute inset-x-0 top-[2%] z-[3] text-center text-[0.75rem] font-semibold uppercase tracking-[0.3em] text-muted-foreground" dir="auto">{h.world}</figcaption>
+      {orbit(FRONT, "z-[4] pointer-events-none")}
+      {PILLS.map((code, i) => (
+        <span key={code} ref={(n) => { pills.current[i] = n; }} aria-hidden="true"
+          className="absolute start-0 top-0 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-card py-1 ps-1 pe-3 text-[0.8125rem] font-semibold shadow-md will-change-transform">
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-primary text-[0.6875rem] text-primary-foreground">{code[0]}</span>{code}
         </span>
       ))}
     </figure>
