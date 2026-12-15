@@ -14,6 +14,10 @@ import "@/styles.css";
 // The root route's shell renders <html> and <body> for server rendering; a browser-only build mounts into #root instead.
 (rootRoute.options as { shellComponent?: unknown }).shellComponent = undefined;
 
+// Links shared from some apps get tags before the # (for example ?fbclid=…). With hash routing they
+// would be glued onto the page's own search, so drop them before the router reads the address.
+if (window.location.search) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.hash);
+
 const queryClient = new QueryClient();
 const router = createRouter({
   routeTree,
@@ -26,7 +30,7 @@ const router = createRouter({
 function DemoBadge() {
   const [open, setOpen] = useState(false);
   return (
-    <div className="fixed bottom-4 start-4 z-[60] max-w-[calc(100vw-2rem)] text-sm">
+    <div className="fixed bottom-28 start-3 z-[60] max-w-[calc(100vw-2rem)] text-sm sm:bottom-4 sm:start-4">
       {open ? (
         <div role="dialog" aria-label="About this demo" className="w-80 max-w-full rounded-2xl border border-border bg-card p-4 shadow-xl">
           <p className="font-semibold">Demo preview</p>
@@ -45,10 +49,11 @@ function DemoBadge() {
           </div>
         </div>
       ) : (
-        <button type="button" onClick={() => setOpen(true)} aria-expanded={open}
-          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border bg-card px-4 font-semibold shadow-md">
+        <button type="button" onClick={() => setOpen(true)} aria-expanded={open} aria-label="Demo preview"
+          className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-full border border-border bg-card px-3 font-semibold shadow-md sm:px-4">
           <span className="h-2 w-2 rounded-full bg-gold" aria-hidden="true" />
-          Demo preview
+          {/* Just the dot on a phone, so it doesn't cover the page's own buttons. */}
+          <span className="hidden sm:inline">Demo preview</span>
         </button>
       )}
     </div>

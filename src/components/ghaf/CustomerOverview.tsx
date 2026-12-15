@@ -169,7 +169,7 @@ export function CustomerOverview({
       {outstanding > 0 && (
         <section className="rounded-3xl border border-warning/45 bg-warning/15 p-4 space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            <div className="flex min-w-0 flex-1 basis-60 items-start gap-2.5">
               <Bell className="mt-0.5 h-5 w-5 shrink-0 text-warning-foreground dark:text-warning" />
               <div className="min-w-0 space-y-1">
                 {extras ? <p className="text-sm font-semibold">{(inReview ? t.reminderBanner : t.reminderBannerApp)(outstanding)}</p>

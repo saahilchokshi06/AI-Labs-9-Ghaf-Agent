@@ -16,6 +16,7 @@ import { getRelatedBusinesses } from '@/lib/businesses.functions';
 import { BUSINESS_STRINGS } from '@/lib/businesses-i18n';
 import { useAppState } from './app-state';
 import { Link } from '@tanstack/react-router';
+import { StaffNotes } from './StaffNotes';
 
 export function StaffFindCustomer({
   actor,
@@ -137,6 +138,9 @@ export function StaffFindCustomer({
             </ul>
           </div>
 
+          <div className="md:col-span-2">
+            <StaffNotes key={customerId} customerId={customerId} lang={lang} tickets={[...data.tickets].sort((a, b) => Number(a.status === 'closed') - Number(b.status === 'closed') || b.registered_at.localeCompare(a.registered_at)).map((tk) => ({ id: tk.id, code: tk.ticket_code }))} />
+          </div>
           <div className="rounded-3xl border border-border bg-card p-5 space-y-2 md:col-span-2">
             <h3 className="text-base font-bold">{s.flags.customerTickets} ({data.tickets.length})</h3>
             {data.tickets.length === 0 ? (

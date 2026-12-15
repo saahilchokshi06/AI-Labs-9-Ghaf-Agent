@@ -51,7 +51,7 @@ export function TopBar({ action, below, nav }: { action?: React.ReactNode; below
           <span>{t.bank}</span>
         </Link>
         {nav ?? (
-          <span className="order-last w-full text-center text-[0.8125rem] font-medium text-muted-foreground lg:order-none lg:w-auto">
+          <span className="text-[0.75rem] font-medium text-muted-foreground sm:order-last sm:w-full sm:text-center sm:text-[0.8125rem] lg:order-none lg:w-auto">
             {t.prototype}
           </span>
         )}
@@ -63,13 +63,15 @@ export function TopBar({ action, below, nav }: { action?: React.ReactNode; below
             type="button"
             onClick={toggleLargerText}
             aria-pressed={largerText}
+            title={t.largerText}
             className={cn(
-              "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-2 text-[0.8125rem] font-semibold transition-colors",
+              "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full border px-3 py-2 text-[0.8125rem] font-semibold transition-colors sm:px-3.5",
               largerText ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:bg-tint",
             )}
           >
             <Type className="h-4 w-4 shrink-0" />
-            <span>{t.largerText}</span>
+            {/* Icon only on a phone, so all controls fit on one row. */}
+            <span className="sr-only sm:not-sr-only">{t.largerText}</span>
           </button>
           <button
             type="button"
@@ -132,8 +134,8 @@ function SignOutButton() {
     }
   };
   return (
-    <button type="button" onClick={() => { void signOut(); }} data-testid="sign-out" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-[0.8125rem] font-semibold text-primary-foreground transition-colors hover:bg-primary/90">
-      <LogOut className="h-4 w-4 shrink-0 rtl:-scale-x-100" />{a.signOut}
+    <button type="button" onClick={() => { void signOut(); }} data-testid="sign-out" title={a.signOut} className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-primary px-3 py-2 text-[0.8125rem] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:px-4">
+      <LogOut className="h-4 w-4 shrink-0 rtl:-scale-x-100" /><span className="sr-only sm:not-sr-only">{a.signOut}</span>
     </button>
   );
 }
