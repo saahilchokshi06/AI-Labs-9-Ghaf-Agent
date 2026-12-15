@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { Pencil } from 'lucide-react';
 import { TopBar } from './TopBar';
+import { PublicNabat } from './PublicChat';
 import { useAppState } from './app-state';
 import { useBusinesses, useOpenBusiness } from './BusinessSwitcher';
 import { renameBusiness } from '@/lib/businesses.functions';
@@ -18,7 +19,7 @@ export function BusinessesPage() {
     <h1 className="text-3xl font-bold">{b.heading}</h1>
     {query.isPending?<div aria-label={b.loading} aria-busy="true"><Skeleton className="h-44 rounded-3xl"/></div>:query.isError?<p role="alert">{b.error}</p>:<div className="grid gap-4 md:grid-cols-2">{query.data?.map(row=><BusinessTile key={row.customerId} row={row}/>)}</div>}
     {query.data?.length===0&&<p>{b.empty}</p>}
-  </main></div>;
+  </main><PublicNabat/></div>;
 }
 function BusinessTile({row}:{row:BusinessCard}) {
   const {lang,viewer}=useAppState(); const b=BUSINESS_STRINGS[lang]; const open=useOpenBusiness();

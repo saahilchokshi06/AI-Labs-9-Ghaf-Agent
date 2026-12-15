@@ -6,7 +6,8 @@ import { safeFileName } from '@/lib/documents';
 import { DOCUMENTS_STRINGS, docName } from '@/lib/documents-i18n';
 import { DocumentsLibrary, documentsQueryKey, slotLabel, useMyDocuments } from './DocumentsLibrary';
 import { useServerFn } from '@tanstack/react-start';
-import { ArrowLeft, Camera, Check, CheckCircle2, FileText, LoaderCircle, Trash2, Upload } from 'lucide-react';
+import { BackBar } from './BackBar';
+import { Camera, Check, CheckCircle2, FileText, LoaderCircle, Trash2, Upload } from 'lucide-react';
 import { addDays, differenceInCalendarDays, format, parseISO, subMonths } from 'date-fns';
 import { cutoffFor, cutoffText } from '@/lib/cutoff';
 import { Button } from '@/components/ui/button';
@@ -46,13 +47,13 @@ export function DocumentsPanel({ rows, selected, onSelect, onBack, onPerson, emb
   const selectedSlot=slots.find(s=>s.documentCode===code&&s.slot===slot);
   if (!current) {
     return <section className="space-y-6">
-      {!embedded && <Button variant="ghost" onClick={onBack} className="min-h-11 rounded-full"><ArrowLeft className="rtl:-scale-x-100" />{c.back}</Button>}
+      {!embedded && <BackBar spaced={false} trail={[c.heading]} onBack={onBack} />}
       <DocumentsLibrary embedded={embedded} onUpload={(docCode, docSlot) => onSelect(`${docCode}:${docSlot}`)} onPerson={onPerson} />
     </section>;
   }
   const slotName = (current.slots ?? 1) > 1 ? slotLabel({ documentCode: current.document_code, documentType: '', slot, slots: current.slots ?? 1, held: false, latest: null }, DOCUMENTS_STRINGS[lang]) : null;
   return <section className="space-y-6">
-    <Button variant="ghost" onClick={() => onSelect(null)} className="min-h-11 rounded-full"><ArrowLeft className="rtl:-scale-x-100" />{embedded ? t.nav.vault : DOCUMENTS_STRINGS[lang].heading}</Button>
+    <BackBar spaced={false} trail={[t.nav.overview, embedded ? t.nav.vault : DOCUMENTS_STRINGS[lang].heading, c.heading]} onBack={() => onSelect(null)} />
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h1 className="text-3xl font-bold">{c.heading}</h1>
       {remainingCount > 0 && (

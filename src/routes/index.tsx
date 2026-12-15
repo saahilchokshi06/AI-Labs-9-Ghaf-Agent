@@ -5,16 +5,17 @@ import { ArrowRight, Check, Clock, FileText, MessageCircle, X } from "lucide-rea
 import { TopBar } from "@/components/ghaf/TopBar";
 import { HomeGlobe } from "@/components/ghaf/HomeGlobe";
 import { PublicChat } from "@/components/ghaf/PublicChat";
-import { SignInForm } from "@/components/ghaf/AuthForms";
+import { RegisterForm, SignInForm } from "@/components/ghaf/AuthForms";
 import { useAppState } from "@/components/ghaf/app-state";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { signOutState } from "@/lib/sign-out";
 import { getMyAccount } from "@/lib/auth.functions";
 import { isStaffRole } from "@/lib/accounts";
 import { HOME_STRINGS } from "@/lib/home-i18n";
 
-const TITLE = "Ghaf Bank · Your bank. Your next step.";
+const TITLE = "Ghaf Bank · Banking Built Around Your Business";
 const DESC = "Ghaf Bank prototype: sign in to your periodic review, check required documents and get help.";
 
 export const Route = createFileRoute("/")({
@@ -41,6 +42,7 @@ function Home() {
   const search = Route.useSearch();
   const [chatOpen, setChatOpen] = useState(false);
   const [forgotShown, setForgotShown] = useState(false);
+  const [card, setCard] = useState<"customer" | "new" | "staff">("customer");
   const [signedOut, setSignedOut] = useState(false);
   // Sign-out lands here (TopBar sets the flag), so say so once.
   useEffect(() => { try { if (sessionStorage.getItem("ghaf-signed-out")) { sessionStorage.removeItem("ghaf-signed-out"); setSignedOut(true); } } catch { /* storage blocked */ } }, []);
@@ -63,18 +65,16 @@ function Home() {
 
   const focusSignIn = () => { cardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); cardRef.current?.querySelector("input")?.focus(); };
 
-  const tabCls = "inline-flex min-h-11 items-center border-b-2 px-1 text-sm font-medium";
+  const navCls = "inline-flex min-h-11 items-center border-b-[3px] px-0.5 text-[0.9375rem] font-semibold";
+  const submit = `${h.logIn} ${lang === "ar" ? "←" : "→"}`;
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
       <TopBar
-        action={<Link to="/login" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-[0.8125rem] font-semibold text-primary-foreground hover:bg-primary/90">{h.logIn}</Link>}
-        below={
-          <nav aria-label={h.tabs.home} className="border-t border-border">
-            <div className="mx-auto flex max-w-[90rem] flex-wrap gap-6 px-4 md:px-6">
-              <Link to="/" className={`${tabCls} border-primary text-foreground`} aria-current="page">{h.tabs.home}</Link>
-              <Link to="/login" search={{ mode: "register" }} className={`${tabCls} border-transparent text-muted-foreground hover:text-foreground`}>{h.tabs.open}</Link>
-              <a href="#help" className={`${tabCls} border-transparent text-muted-foreground hover:text-foreground`}>{h.tabs.help}</a>
-            </div>
+        nav={
+          <nav aria-label={h.tabs.home} className="order-last flex w-full flex-wrap gap-x-8 lg:order-none lg:ms-12 lg:w-auto">
+            <Link to="/" className={`${navCls} border-primary text-foreground`} aria-current="page">{h.tabs.home}</Link>
+            <Link to="/login" search={{ mode: "register" }} className={`${navCls} border-transparent text-foreground/80 hover:text-foreground`}>{h.tabs.open}</Link>
+            <a href="#help" className={`${navCls} border-transparent text-foreground/80 hover:text-foreground`}>{h.tabs.help}</a>
           </nav>
         }
       />
@@ -85,43 +85,51 @@ function Home() {
               <button type="button" onClick={() => setSignedOut(false)} aria-label={h.dismiss} className="ms-auto grid min-h-11 min-w-11 place-items-center rounded-full hover:bg-background/60"><X className="h-4 w-4" /></button></p>
           </div>
         )}
-        <section className="bg-card">
-          <div className="mx-auto grid max-w-[80rem] gap-10 px-4 py-12 md:px-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start">
+        <section className="overflow-hidden bg-[radial-gradient(ellipse_at_30%_110%,var(--tint),transparent_60%)]">
+          <div className="mx-auto grid max-w-[80rem] items-start gap-10 px-4 pb-6 pt-12 md:px-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
             <div className="min-w-0">
-              <p className="text-[0.75rem] font-semibold uppercase tracking-[0.25em] text-muted-foreground">{h.eyebrow}</p>
-              <h1 className="mt-4 text-[clamp(2.5rem,7vw,4.75rem)] font-extrabold leading-[1.02] tracking-tight text-primary">
+              <p className="text-[0.8125rem] font-bold uppercase leading-5 tracking-[0.22em] text-foreground">{h.eyebrow}</p>
+              <h1 className="mt-3 text-[clamp(2.25rem,5vw,3.25rem)] font-extrabold leading-[1.05] tracking-tight text-primary">
                 <span className="block">{h.heading1}</span><span className="block">{h.heading2}</span>
               </h1>
-              <div className="mt-8 flex flex-wrap items-center gap-4">
-                <Link to="/login" search={{ mode: "register" }} className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90">{h.openAccount}<Arrow /></Link>
-                <Link to="/documents" className="inline-flex min-h-12 items-center gap-2 px-1 text-sm font-semibold text-primary hover:underline">{h.checkDocs}<Arrow /></Link>
+              <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+                <Link to="/login" search={{ mode: "register" }} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-6 py-2.5 text-[0.9375rem] font-semibold text-primary-foreground hover:bg-primary/90">{h.openAccount}<Arrow /></Link>
+                <Link to="/documents" className="inline-flex min-h-11 items-center gap-2 px-1 text-[0.9375rem] font-semibold text-primary hover:underline">{h.checkDocs}<Arrow /></Link>
               </div>
-              <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[0.8125rem] text-muted-foreground">
-                {h.ticks.map((t) => <li key={t} className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />{t}</li>)}
-              </ul>
               <HomeGlobe lang={lang} />
             </div>
-            <div className="min-w-0 lg:justify-self-end lg:w-full lg:max-w-[26rem]">
-              <div ref={cardRef} className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-                <p className="text-[0.6875rem] font-semibold uppercase tracking-[0.25em] text-muted-foreground">{h.cardEyebrow}</p>
-                <h2 className="mt-2 text-2xl font-bold">{h.welcome}</h2>
-                <p className="mt-2 text-sm text-muted-foreground">{h.cardLine}</p>
-                <Tabs defaultValue="customer" className="mt-5">
-                  <TabsList className="grid h-auto w-full grid-cols-2">
-                    <TabsTrigger value="customer" className="min-h-11">{h.customer}</TabsTrigger>
-                    <TabsTrigger value="staff" className="min-h-11">{h.staff}</TabsTrigger>
-                  </TabsList>
-                  <TabsContent value="customer" className="mt-4"><SignInForm tab="customer" submitLabel={`${h.logIn} ${lang === "ar" ? "←" : "→"}`} /></TabsContent>
-                  <TabsContent value="staff" className="mt-4"><SignInForm tab="staff" submitLabel={`${h.logIn} ${lang === "ar" ? "←" : "→"}`} /></TabsContent>
-                </Tabs>
-                <button type="button" onClick={() => setForgotShown(true)} className="mt-4 min-h-11 text-sm font-semibold text-primary underline-offset-4 hover:underline">{h.forgot}</button>
-                {forgotShown && <p role="status" className="text-sm text-muted-foreground">{h.forgotReply}</p>}
-                <p className="mt-2 rounded-xl bg-muted p-3 text-[0.75rem] text-muted-foreground">{h.note}</p>
+            <div className="min-w-0">
+              <div ref={cardRef} className="rounded-2xl border border-border bg-card p-6 shadow-lg">
+                <h2 className="text-[1.75rem] font-extrabold leading-tight text-primary">{card === "staff" ? h.staffTitle : h.welcome}</h2>
+                <p className="mt-1 text-sm text-muted-foreground">{h.cardLine}</p>
+                {card === "staff" ? (
+                  <div className="mt-5">
+                    <SignInForm tab="staff" compact idPlaceholder={h.idStaff} submitLabel={submit} />
+                    <button type="button" onClick={() => setCard("customer")} className="mt-3 min-h-11 w-full text-center text-sm font-semibold text-primary underline underline-offset-4">{h.backToCustomer}</button>
+                  </div>
+                ) : (
+                  <Tabs value={card} onValueChange={(v) => setCard(v === "new" ? "new" : "customer")} className="mt-5">
+                    <TabsList className="grid h-auto w-full grid-cols-2 rounded-full p-1">
+                      {(["customer", "new"] as const).map((v) => (
+                        <TabsTrigger key={v} value={v} className={cn("min-h-10 rounded-full border border-transparent text-[0.8125rem] font-semibold",
+                          "data-[state=active]:border-primary/40 data-[state=active]:bg-lime/40 data-[state=active]:text-foreground data-[state=active]:shadow-none")}>
+                          {v === "customer" ? h.customer : h.newTab}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                    <TabsContent value="customer" className="mt-4">
+                      <SignInForm tab="customer" compact idPlaceholder={h.idCustomer} submitLabel={submit} />
+                      <button type="button" onClick={() => setForgotShown(true)} className="mt-2 min-h-11 w-full text-center text-sm font-medium text-primary underline underline-offset-4">{h.forgot}</button>
+                      {forgotShown && <p role="status" className="text-center text-sm text-muted-foreground">{h.forgotReply}</p>}
+                    </TabsContent>
+                    <TabsContent value="new" className="mt-4"><RegisterForm onDone={() => setCard("customer")} /></TabsContent>
+                  </Tabs>
+                )}
               </div>
-              <p className="mt-4 text-center text-sm">
-                {h.newCustomer}{" "}
-                <Link to="/login" search={{ mode: "register" }} className="font-semibold text-primary underline underline-offset-4">{h.createAccount}</Link>
-              </p>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-[0.75rem] text-muted-foreground">
+                <span>{h.note}</span>
+                {card !== "staff" && <button type="button" onClick={() => setCard("staff")} className="min-h-11 font-semibold text-primary underline underline-offset-4">{h.staffSignIn}</button>}
+              </div>
             </div>
           </div>
         </section>

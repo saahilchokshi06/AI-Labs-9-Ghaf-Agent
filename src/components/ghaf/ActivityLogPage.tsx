@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
+import { BackBar } from './BackBar';
 import { useServerFn } from '@tanstack/react-start';
 import { Download } from 'lucide-react';
 import { TopBar } from '@/components/ghaf/TopBar';
@@ -59,7 +60,7 @@ export function ActivityLogPage({ search }: { search: ActivitySearch }) {
     <div className="min-h-screen bg-background text-foreground">
       <TopBar />
       <main className="mx-auto max-w-[90rem] space-y-6 px-4 py-6 md:px-6">
-        <Link to="/staff" className="text-sm font-medium text-primary underline-offset-4 hover:underline">{s.back}</Link>
+        <BackBar spaced={false} trail={[DESK_STRINGS[lang].tabs.workspace, s.title]} onBack={() => void navigate({ to: '/staff' })} />
         <h1 className="text-3xl font-extrabold tracking-tight">{s.title}</h1>
         {!data.allowed ? (
           <section role="alert" className="rounded-3xl border border-destructive/40 bg-destructive/10 p-5">

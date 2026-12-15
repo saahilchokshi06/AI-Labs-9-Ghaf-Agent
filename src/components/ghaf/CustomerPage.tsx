@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Archive, ArrowRightCircle, ChevronUp, LayoutGrid, LifeBuoy, MessageCircle, UserRound, X } from "lucide-react";
+import { Archive, ArrowRightCircle, ChevronUp, LayoutGrid, LifeBuoy, UserRound, X } from "lucide-react";
 import { TopBar } from "@/components/ghaf/TopBar";
 import { ChatPanel } from "@/components/ghaf/ChatPanel";
 import { useAppState } from "@/components/ghaf/app-state";
@@ -18,6 +18,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { requestedDocumentCounts } from '@/lib/businesses';
 import { BusinessSwitcher } from "./BusinessSwitcher";
+import { BackBar } from "./BackBar";
+import { NabatLauncher } from "./NabatLauncher";
 
 import { NextStepsPanel } from "./NextStepsPanel";
 import { HelpCentrePanel } from "./HelpCentrePanel";
@@ -91,6 +93,7 @@ function BusinessCustomerPage({ initialSection = 'overview' }: { initialSection?
   };
 
   const label = (x: Section) => (x === "profile" ? pf.nav : t.nav[x]);
+  const goOverview = () => { setSection("overview"); setSelectedDocument(null); void navigate({ to: "/review", search: { section: "overview", business: customerId } }); };
   const outstanding = Math.max(0, total - sent);
   const isActive = (s: Section) => section === s || (s === "vault" && section === "documents");
   const itemCls = (s: Section) => cn("flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-start text-sm font-semibold transition-colors",
@@ -147,6 +150,9 @@ function BusinessCustomerPage({ initialSection = 'overview' }: { initialSection?
         </div>
 
         <main className="min-w-0 pb-24">
+          {section !== "overview" && !selectedDocument && (
+            <BackBar trail={[t.nav.overview, label(section === "documents" ? "vault" : section)]} onBack={goOverview} />
+          )}
           {handoverError && <p role="alert" className="mb-4 text-sm text-destructive">{t.handoverError}</p>}
           {section === "profile" ? (
             <ProfilePanel />
@@ -155,8 +161,7 @@ function BusinessCustomerPage({ initialSection = 'overview' }: { initialSection?
           ) : section === "vault" || section === "documents" ? (
             <div className="space-y-6">
               {!selectedDocument && <header>
-                <p className="text-[0.8125rem] font-medium text-muted-foreground">{t.breadcrumb}</p>
-                <h1 className="mt-2 text-3xl font-extrabold md:text-4xl">{t.vault.heading}</h1>
+                <h1 className="text-3xl font-extrabold md:text-4xl">{t.vault.heading}</h1>
                 <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{t.vault.sub}</p>
               </header>}
               {guard ?? <DocumentsPanel embedded rows={toSend} selected={selectedDocument} onSelect={setSelectedDocument} onBack={() => setSection("overview")} onPerson={onPerson} />}
@@ -183,13 +188,7 @@ function BusinessCustomerPage({ initialSection = 'overview' }: { initialSection?
         </main>
       </div>
 
-      {chat === "closed" && (
-        <Button type="button" onClick={() => setChat("open")} aria-label={t.openChat}
-          className="fixed bottom-5 end-5 z-40 h-14 gap-2 rounded-full bg-primary ps-2 pe-5 text-primary-foreground shadow-lg hover:bg-primary/90">
-          <span className="grid size-10 place-items-center rounded-full bg-primary-foreground/10 text-lime"><MessageCircle className="size-5" /></span>
-          <span className="font-semibold">{t.askAssistant}</span>
-        </Button>
-      )}
+      {chat === "closed" && <NabatLauncher onOpen={() => setChat("open")} />}
       {chat === "min" && (
         <div className="fixed bottom-5 end-5 z-40 flex w-[min(20rem,calc(100vw-2.5rem))] items-center gap-1 rounded-2xl bg-primary py-1.5 ps-4 pe-1.5 text-primary-foreground shadow-lg">
           <span className="min-w-0 flex-1 truncate text-sm font-semibold">{t.assistant} · {t.aiAssistant}</span>

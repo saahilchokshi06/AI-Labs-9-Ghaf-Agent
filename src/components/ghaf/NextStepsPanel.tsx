@@ -20,7 +20,6 @@ export function NextStepsPanel({ total, sent, held, onPerson, onChat }: { total:
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-[0.8125rem] font-medium text-muted-foreground">{t.breadcrumb}</p>
         <h1 className="mt-2 text-3xl font-extrabold md:text-4xl">{t.nav.next}</h1>
         <p className="mt-2 text-sm text-muted-foreground">{n.intro}</p>
       </header>

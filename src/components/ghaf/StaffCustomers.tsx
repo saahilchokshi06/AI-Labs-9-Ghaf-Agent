@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
-import { ArrowLeft, Search, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
+import { BackBar } from './BackBar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppState } from './app-state';
@@ -50,7 +51,7 @@ export function StaffCustomers({ actor, s, onOpenHistory, customer, onCustomer }
   if (customer) {
     return (
       <div className="space-y-4">
-        <Button type="button" variant="ghost" className="min-h-11 rounded-full" onClick={() => onCustomer(undefined)}><ArrowLeft className="size-4 rtl:rotate-180" />{c.back}</Button>
+        <BackBar spaced={false} trail={[k.tabs.customers, customer]} onBack={() => onCustomer(undefined)} />
         <StaffFindCustomer actor={actor} s={s} onOpenHistory={onOpenHistory} initialCustomer={customer} />
       </div>
     );

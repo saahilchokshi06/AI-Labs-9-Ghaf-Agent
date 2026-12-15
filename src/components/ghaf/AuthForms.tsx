@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
+import { LockKeyhole, UserRound } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useAppState } from "./app-state";
@@ -13,7 +14,8 @@ import { ensureDemoAccount, getMyAccount, registerCustomer } from "@/lib/auth.fu
 
 export type Tab = "customer" | "staff";
 
-export function SignInForm({ tab, submitLabel }: { tab: Tab; submitLabel?: string }) {
+/** compact: the home-page card style (icons in the fields, labels read by screen readers only). */
+export function SignInForm({ tab, submitLabel, compact = false, idPlaceholder }: { tab: Tab; submitLabel?: string; compact?: boolean; idPlaceholder?: string }) {
   const { lang } = useAppState();
   const a = AUTH_STRINGS[lang];
   const navigate = useNavigate();
@@ -47,12 +49,34 @@ export function SignInForm({ tab, submitLabel }: { tab: Tab; submitLabel?: strin
     }
   };
 
+  const idHint = idPlaceholder ?? (tab === "staff" ? a.userIdHintStaff : a.userIdHintCustomer);
+  if (compact) {
+    const box = "flex min-h-11 items-center gap-2.5 rounded-lg border border-input bg-card px-3 text-muted-foreground focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/30";
+    const field = "h-11 border-0 bg-transparent px-0 shadow-none focus-visible:ring-0";
+    return (
+      <form onSubmit={submit} className="space-y-3" noValidate>
+        <div className={box}>
+          <UserRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <Label htmlFor={`${tab}-id`} className="sr-only">{a.userId}</Label>
+          <Input id={`${tab}-id`} value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" required placeholder={idHint} className={field} dir="ltr" />
+        </div>
+        <div className={box}>
+          <LockKeyhole className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <Label htmlFor={`${tab}-password`} className="sr-only">{a.password}</Label>
+          <Input id={`${tab}-password`} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required placeholder={a.password} className={field} />
+        </div>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <Button type="submit" disabled={busy || !id || !password} className="min-h-11 w-full rounded-lg text-[0.9375rem] font-semibold">{busy ? a.signingIn : (submitLabel ?? a.signIn)}</Button>
+      </form>
+    );
+  }
+
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
       <div className="space-y-1.5">
         <Label htmlFor={`${tab}-id`}>{a.userId}</Label>
         <Input id={`${tab}-id`} value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" required
-          placeholder={tab === "staff" ? a.userIdHintStaff : a.userIdHintCustomer} className="min-h-11" dir="ltr" />
+          placeholder={idHint} className="min-h-11" dir="ltr" />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`${tab}-password`}>{a.password}</Label>
