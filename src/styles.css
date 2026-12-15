@@ -84,6 +84,16 @@
 }
 
 :root {
+  /* Chart series (dataviz validator: all checks pass on white; slot 2 is below 3:1, so charts carry labels and a table view). */
+  --viz-1: #0a8a5c;
+  --viz-2: #d99800;
+  --viz-3: #3b7dd8;
+  --viz-4: #e2694a;
+  --viz-5: #8a5cd6;
+  --viz-late: #dc3c3d;
+  --viz-grid: #ecece6;
+  --viz-axis: #c2c2b8;
+  --heat-0: #eef6f1; --heat-1: #cfe7da; --heat-2: #a3d3b9; --heat-3: #6db893; --heat-4: #3c9a6f; --heat-5: #1a7a52; --heat-6: #0d5c3c;
   --radius: 1rem;
   --background: oklch(0.964 0.007 100);
   --foreground: oklch(0.2 0 0);
@@ -129,6 +139,15 @@
 }
 
 .dark {
+  --viz-1: #1fae78;
+  --viz-2: #c98f00;
+  --viz-3: #4f8fe6;
+  --viz-4: #e0663f;
+  --viz-5: #a07ae8;
+  --viz-late: #eb6263;
+  --viz-grid: #26392f;
+  --viz-axis: #3d5347;
+  --heat-0: #1b3329; --heat-1: #1f4a37; --heat-2: #236145; --heat-3: #2a7a54; --heat-4: #349466; --heat-5: #48b07a; --heat-6: #72cc98;
   color-scheme: dark;
   --background: oklch(0.16 0.025 162);
   --foreground: oklch(0.95 0.008 120);

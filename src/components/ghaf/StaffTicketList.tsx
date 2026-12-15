@@ -1,6 +1,8 @@
 import { FileCheck2, Flag, PhoneCall, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { canPerformAction, type StaffActor, type TicketRow, type TicketStatus, type TicketType } from '@/lib/staff';
+import { assigneeRoleFor, canPerformAction, type StaffActor, type StaffRole, type TicketRow, type TicketStatus, type TicketType } from '@/lib/staff';
+import { DESK_STRINGS } from '@/lib/staff-desk-i18n';
+import { dueUrgency } from '@/lib/working-hours';
 import type { StaffStrings } from '@/lib/staff-i18n';
 import { TICKET_STRINGS } from '@/lib/ticket-i18n';
 import { waitingTone, workingDaysBetween } from '@/lib/resolution';
@@ -45,10 +47,43 @@ interface Props {
   busyId: string | null;
   onTake: (ticketId: string) => void;
   onOpen: (ticketCode: string) => void;
+  /** Working hours left on the customer's review, by customer ID (Due soon). */
+  due?: Record<string, number>;
+  /** CO and SCO: assign each open ticket to a staff member whose role fits where it is. */
+  assign?: { staff: { id: string; role: StaffRole }[]; onAssign: (ticketId: string, assignee: string) => void; busyId: string | null };
 }
 
-export function StaffTicketList({ actor, tickets, s, lang, customerNames, docTypes, busyId, onTake, onOpen }: Props) {
+export function DueChip({ hours, lang }: { hours: number | undefined; lang: 'en' | 'ar' }) {
+  const k = DESK_STRINGS[lang].tk;
+  if (hours === undefined) return <span className="text-muted-foreground">—</span>;
+  const u = dueUrgency(hours);
+  return (
+    <span className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-[0.8125rem] font-semibold',
+      u === 'overdue' ? 'bg-destructive/15 text-destructive' : u === 'amber' ? 'bg-warning/25 text-warning-foreground dark:text-warning' : 'bg-muted text-foreground')}
+      title={hours < 0 ? k.lateBy(-hours) : k.hoursLeft(hours)}>
+      {hours < 0 ? k.lateBy(-hours) : k.hoursLeft(hours)}
+    </span>
+  );
+}
+
+export function StaffTicketList({ actor, tickets, s, lang, customerNames, docTypes, busyId, onTake, onOpen, due, assign }: Props) {
   const t = TICKET_STRINGS[lang];
+  const k = DESK_STRINGS[lang].tk;
+  const owner = (tk: TicketRow) => {
+    const role = assigneeRoleFor(tk);
+    if (!assign || !role) return <div className="truncate whitespace-nowrap text-muted-foreground">{tk.assigned_to ?? '—'}</div>;
+    const options = assign.staff.filter((m) => m.role === role);
+    return (
+      <select aria-label={k.assignTo(tk.ticket_code)} value={tk.assigned_to ?? ''} disabled={assign.busyId === tk.id}
+        onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
+        onChange={(e) => { if (e.target.value) assign.onAssign(tk.id, e.target.value); }}
+        className="min-h-9 w-full min-w-0 rounded-full border border-border bg-background px-2 py-1 text-[0.8125rem]" data-testid="assign-select">
+        {!tk.assigned_to && <option value="">{k.nobody}</option>}
+        {tk.assigned_to && !options.some((m) => m.id === tk.assigned_to) && <option value={tk.assigned_to}>{tk.assigned_to}</option>}
+        {options.map((m) => <option key={m.id} value={m.id}>{m.id}</option>)}
+      </select>
+    );
+  };
   if (tickets.length === 0) {
     return <div className="rounded-3xl border border-border bg-card p-8 text-center text-sm text-muted-foreground">{s.flags.noTickets}</div>;
   }
@@ -68,11 +103,11 @@ export function StaffTicketList({ actor, tickets, s, lang, customerNames, docTyp
       <div className="hidden rounded-3xl border border-border bg-card min-[56.25rem]:block">
         <table className="w-full table-fixed border-collapse text-sm">
           <colgroup>
-            <col className="w-[8.5rem]" /><col /><col className="w-[22%]" /><col className="w-[12.5rem]" /><col className="w-[5.5rem]" /><col className="w-[5.5rem]" /><col className="w-[6.5rem]" />
+            <col className="w-[8.5rem]" /><col /><col className="w-[20%]" /><col className="w-[12.5rem]" /><col className="w-[5.5rem]" />{due && <col className="w-[9.5rem]" />}<col className={assign ? 'w-[7.5rem]' : 'w-[5.5rem]'} /><col className="w-[6.5rem]" />
           </colgroup>
           <thead>
             <tr className="border-b border-border text-[0.8125rem] text-muted-foreground">
-              {[t.cols.ticket, t.cols.customer, t.cols.document, t.cols.status, t.cols.waiting, t.cols.owner].map((h) => <th key={h} className="px-4 py-3 text-start font-semibold">{h}</th>)}
+              {[t.cols.ticket, t.cols.customer, t.cols.document, t.cols.status, t.cols.waiting, ...(due ? [k.due] : []), assign ? k.assigned : t.cols.owner].map((h) => <th key={h} className="px-4 py-3 text-start font-semibold">{h}</th>)}
               <th className="px-4 py-3"><span className="sr-only">{t.take}</span></th>
             </tr>
           </thead>
@@ -87,7 +122,8 @@ export function StaffTicketList({ actor, tickets, s, lang, customerNames, docTyp
                   <td className="px-4"><div className="truncate whitespace-nowrap" title={docLabel(tk)}>{docLabel(tk)}</div></td>
                   <td className="px-4"><StatusPill status={tk.status} s={s} /></td>
                   <td className="px-4"><WaitingChip fromIso={tk.registered_at} lang={lang} /></td>
-                  <td className="px-4"><div className="truncate whitespace-nowrap text-muted-foreground">{tk.assigned_to ?? '—'}</div></td>
+                  {due && <td className="px-4"><DueChip hours={due[tk.customer_id]} lang={lang} /></td>}
+                  <td className="px-4">{owner(tk)}</td>
                   <td className="px-4 text-end">{take(tk)}</td>
                 </tr>
               );
@@ -114,6 +150,12 @@ export function StaffTicketList({ actor, tickets, s, lang, customerNames, docTyp
                   <WaitingChip fromIso={tk.registered_at} lang={lang} />
                   {take(tk)}
                 </div>
+                {(due || assign) && (
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-[0.8125rem]">
+                    <span>{due && due[tk.customer_id] !== undefined && <DueChip hours={due[tk.customer_id]} lang={lang} />}</span>
+                    {assign && <span className="w-36">{owner(tk)}</span>}
+                  </div>
+                )}
               </div>
             </li>
           );

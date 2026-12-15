@@ -3,7 +3,7 @@ import { redirect } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { canRelease, canResolve, OUTCOME_STATUS, resolutionProblem, resolveSchema, asksCustomer } from './resolution';
-import { getActor, normalizeChecks, STAFF_ACTORS, type StaffActorId, type TicketHistoryRow, type TicketRow } from './staff';
+import { actorFromViewer, normalizeChecks, type TicketHistoryRow, type TicketRow } from './staff';
 import type { DocumentSlot } from './documents';
 import { ticketActivityAction } from './activity';
 
@@ -34,10 +34,9 @@ function mapTicket(r: Record<string, unknown>): TicketRow {
 
 async function actorFor(context: Parameters<typeof import('./viewer.server').requireStaff>[0]) {
   const { requireStaff } = await import('./viewer.server');
-  const viewer = await requireStaff(context);
-  const found = STAFF_ACTORS.find((a) => a.id === viewer.accountId);
-  if (!found) throw new Error('Unauthorized');
-  return getActor(found.id as StaffActorId);
+  const actor = actorFromViewer(await requireStaff(context));
+  if (!actor) throw new Error('Unauthorized');
+  return actor;
 }
 
 export const getTicketDetail = createServerFn({ method: 'POST' })

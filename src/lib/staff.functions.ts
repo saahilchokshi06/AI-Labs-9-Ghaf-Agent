@@ -2,12 +2,15 @@ import { REVIEW_CUSTOMER_IDS as REVIEW_IDS } from './review';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServerFn } from '@tanstack/react-start';
 import type { TablesUpdate } from '@/integrations/supabase/types';
+import { z } from 'zod';
 import {
+  actorFromViewer,
+  assigneeRoleFor,
+  canAssign,
   canCloseReview,
   canPerformAction,
   closeReviewSchema,
   customerLookupSchema,
-  getActor,
   normalizeChecks,
   ticketActionSchema,
   type TicketHistoryRow,
@@ -16,6 +19,7 @@ import {
 import type { ReviewRow } from './review';
 import { ticketActivityAction } from './activity';
 import { addWorkingHours, workingHoursBetween } from './working-hours';
+import type { DirectoryCustomer } from './customer-directory';
 
 function mapTicket(r: Record<string, unknown>): TicketRow {
   return {
@@ -132,8 +136,9 @@ export const performTicketAction = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => ticketActionSchema.parse(input))
   .handler(async ({ data, context }): Promise<{ ticket: TicketRow }> => {
-    const { requireStaff } = await import('./viewer.server'); await requireStaff(context, data.actorId);
-    const actor = getActor(data.actorId);
+    const { requireStaff } = await import('./viewer.server');
+    const actor = actorFromViewer(await requireStaff(context, data.actorId));
+    if (!actor) throw new Error('Unauthorized');
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const { data: raw, error: loadErr } = await supabaseAdmin
       .from('tickets')
@@ -265,8 +270,9 @@ export const closeCustomerReview = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => closeReviewSchema.parse(input))
   .handler(async ({ data, context }): Promise<{ status: 'closed'; closed_by: string; closed_at: string }> => {
-    const { requireStaff } = await import('./viewer.server'); await requireStaff(context, data.actorId);
-    const actor = getActor(data.actorId);
+    const { requireStaff } = await import('./viewer.server');
+    const actor = actorFromViewer(await requireStaff(context, data.actorId));
+    if (!actor) throw new Error('Unauthorized');
     if (!canCloseReview(actor)) throw new Error('Only a compliance officer can close a review.');
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const now = new Date().toISOString();
@@ -276,3 +282,67 @@ export const closeCustomerReview = createServerFn({ method: 'POST' })
     if (error) throw new Error('Could not close customer review.');
     return { status: 'closed', closed_by: actor.id, closed_at: now };
   });
+/** Staff user IDs with their role, for the assign dropdown and the Team list. */
+export async function readStaffAccounts(): Promise<{ id: string; role: 'service_officer' | 'compliance_officer' | 'senior_compliance_officer'; createdAt: string }[]> {
+  const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+  const [{ data: links }, { data: roles }] = await Promise.all([
+    supabaseAdmin.from('account_links').select('user_id, account_id, created_at'),
+    supabaseAdmin.from('user_roles').select('user_id, role'),
+  ]);
+  const roleOf = new Map((roles ?? []).map((r) => [r.user_id, r.role]));
+  const ids = new Set(['SO-01', 'CO-01', 'SCO-01']);
+  const out = (links ?? [])
+    .filter((l) => /^(SO|CO|SCO)-\d{2}$/.test(l.account_id))
+    .map((l) => ({ id: l.account_id, role: roleOf.get(l.user_id), createdAt: l.created_at }))
+    .filter((l): l is { id: string; role: 'service_officer' | 'compliance_officer' | 'senior_compliance_officer'; createdAt: string } =>
+      l.role === 'service_officer' || l.role === 'compliance_officer' || l.role === 'senior_compliance_officer');
+  // The three demo IDs are created on first sign-in; list them even before that.
+  for (const id of ids) if (!out.some((o) => o.id === id)) out.push({ id, role: id === 'SO-01' ? 'service_officer' : id === 'CO-01' ? 'compliance_officer' : 'senior_compliance_officer', createdAt: '' });
+  return out.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
+}
+
+export const listStaff = createServerFn({ method: 'GET' }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+  const { requireStaff } = await import('./viewer.server'); await requireStaff(context);
+  return readStaffAccounts();
+});
+
+/** CO and SCO share out work: assign a ticket to a staff member whose role fits where the ticket is (Doc07 s7). */
+export const assignTicket = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ ticketId: z.uuid(), assignee: z.string().regex(/^(SO|CO|SCO)-\d{2}$/) }).strict().parse(d))
+  .handler(async ({ data, context }): Promise<{ ticket: TicketRow }> => {
+    const { requireStaff } = await import('./viewer.server');
+    const actor = actorFromViewer(await requireStaff(context));
+    if (!actor || !canAssign(actor)) throw new Error('Only a compliance officer or senior compliance officer can assign tickets.');
+    const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
+    const { data: raw } = await supabaseAdmin.from('tickets').select('*').eq('id', data.ticketId).maybeSingle();
+    if (!raw) throw new Error('Ticket not found.');
+    if (raw.merged_into) throw new Error('Open the canonical ticket.');
+    const ticket = mapTicket(raw as unknown as Record<string, unknown>);
+    const needed = assigneeRoleFor(ticket);
+    if (!needed) throw new Error('A closed ticket cannot be assigned.');
+    const staff = await readStaffAccounts();
+    const target = staff.find((s) => s.id === data.assignee);
+    if (!target || target.role !== needed) throw new Error('Pick someone whose role fits this ticket.');
+    if (ticket.assigned_to === target.id) return { ticket };
+    const now = new Date().toISOString();
+    const toStatus = ticket.status === 'new' && needed === 'service_officer' ? 'in_progress' : ticket.status;
+    const patch: TablesUpdate<'tickets'> = { assigned_to: target.id, status: toStatus, updated_at: now, ...(needed === 'service_officer' && !ticket.taken_by ? { taken_by: target.id } : {}) };
+    const { data: updated, error } = await supabaseAdmin.from('tickets').update(patch).eq('id', ticket.id).eq('status', ticket.status).select('*').maybeSingle();
+    if (error || !updated) throw new Error('This ticket changed. Please reload it.');
+    await supabaseAdmin.from('ticket_history').insert({
+      ticket_id: ticket.id, ticket_code: ticket.ticket_code, actor_id: actor.id, actor_role: actor.role,
+      action: 'assign', from_status: ticket.status, to_status: toStatus, detail: `Assigned to ${target.id} by ${actor.id}; Doc07 s7`,
+    });
+    const { logActivity } = await import('./activity.server');
+    await logActivity(context, { accountId: actor.id, role: actor.role }, { action: 'assign', inputs: { assignee: target.id, from: ticket.assigned_to },
+      summary: `${ticket.assigned_to ?? 'nobody'} → ${target.id}`, ticketCode: ticket.ticket_code, customerId: ticket.customer_id });
+    return { ticket: mapTicket(updated as unknown as Record<string, unknown>) };
+  });
+
+/** One row per customer for the staff Customers list. Never selects industry_risk or the review reason. */
+export const getCustomerDirectory = createServerFn({ method: 'GET' }).middleware([requireSupabaseAuth]).handler(async ({ context }): Promise<DirectoryCustomer[]> => {
+  const { requireStaff } = await import('./viewer.server'); await requireStaff(context);
+  const { loadCustomerDirectory } = await import('./customer-directory.server');
+  return loadCustomerDirectory();
+});

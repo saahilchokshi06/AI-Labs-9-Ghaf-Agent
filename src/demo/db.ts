@@ -10,7 +10,7 @@ type Row = Record<string, unknown>;
 export type Tables = Record<string, Row[]>;
 type Result = { data: unknown; error: { message: string; code?: string } | null; count?: number | null };
 
-const DB_KEY = "ghaf-demo-db-v1";
+const DB_KEY = "ghaf-demo-db-v2";
 const SESSION_KEY = "ghaf-demo-session-v1";
 
 let tables: Tables = load();

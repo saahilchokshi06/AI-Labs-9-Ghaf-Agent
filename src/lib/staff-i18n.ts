@@ -13,7 +13,7 @@ export const STAFF_STRINGS = {
       senior_compliance_officer: 'senior compliance officer',
     } as Record<StaffRole, string>,
     tabs: {
-      my_work: 'My work',
+      my_work: 'My Workspace',
       approvals: 'Approvals',
       exceptions: 'Exceptions',
       due_soon: 'Due soon',
@@ -141,7 +141,7 @@ export const STAFF_STRINGS = {
       senior_compliance_officer: 'كبير مسؤولي الامتثال',
     } as Record<StaffRole, string>,
     tabs: {
-      my_work: 'عملي',
+      my_work: 'مساحة عملي',
       approvals: 'الموافقات',
       exceptions: 'الاستثناءات',
       due_soon: 'مستحق قريباً',

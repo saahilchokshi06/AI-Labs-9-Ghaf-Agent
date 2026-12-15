@@ -70,6 +70,21 @@ export function buildSeed(): Record<string, Row[]> {
     ticket("TK-0005", { customer_id: "CU-01441", ticket_type: "person_review", status: "awaiting_senior", registered_at: ago(5), source_event_key: "eligibility:CU-01441" }),
     ticket("TK-0006", { customer_id: "CU-00442", ticket_type: "callback", status: "new", registered_at: ago(0, 4), callback_slot: ahead(1).slice(0, 10) + "T10:00:00+04:00", callback_language: "en", source_event_key: "callback:seed" }),
   ];
+  // Closed history for Insights: four weeks of tickets, spread over weekdays and working hours (fixed pattern, no randomness).
+  const docs = ["TL", "MOA", "ADR", "IDS", "BNK", "SOF", "SHR"];
+  const types = ["document_check", "document_check", "document_check", "person_review", "callback", "exception"];
+  for (let i = 0; i < 36; i++) {
+    const type = types[i % types.length];
+    const decider = type === "exception" ? "SCO-01" : i % 3 === 0 ? "SO-01" : "CO-01";
+    const days = 2 + ((i * 7) % 26);
+    const hour = [0, 2, 4, 6, 9, 13, 17][i % 7];
+    t.push(ticket(`TK-${String(101 + i).padStart(4, "0")}`, {
+      customer_id: reviewIds[i % reviewIds.length], document_code: type === "document_check" ? docs[i % docs.length] : null, ticket_type: type,
+      status: "closed", assigned_to: decider, taken_by: type === "document_check" ? "SO-01" : null, decided_by: decider,
+      decided_at: ago(Math.max(0, days - 1 - (i % 3))), registered_at: ago(days, hour),
+      checks: { right_type: true, readable: true, valid_and_current: true, matches_application: true, language: true },
+    }));
+  }
   const h = (tk: Row, action: string, actor: string, role: string, from: string | null, to: string, detail: string, when: string): Row => ({
     id: crypto.randomUUID(), ticket_id: tk.id, ticket_code: tk.ticket_code, actor_id: actor, actor_role: role, action, from_status: from, to_status: to, detail, created_at: when,
     customer_message: null, internal_note: null, outcome: null, reason_key: null, source_submission_key: null });

@@ -7,9 +7,28 @@ export const STAFF_ACTORS = [
   { id: 'SCO-01', role: 'senior_compliance_officer', landingTab: 'exceptions' },
 ] as const;
 
-export type StaffActor = (typeof STAFF_ACTORS)[number];
-export type StaffActorId = StaffActor['id'];
-export type StaffRole = StaffActor['role'];
+export type StaffRole = (typeof STAFF_ACTORS)[number]['role'];
+/** Any staff user ID: the three demo IDs plus IDs a senior compliance officer creates (SO-02, CO-03, ...). */
+export type StaffActorId = string;
+export interface StaffActor { id: StaffActorId; role: StaffRole; landingTab: 'my_work' | 'approvals' | 'exceptions' }
+const LANDING: Record<StaffRole, StaffActor['landingTab']> = { service_officer: 'my_work', compliance_officer: 'approvals', senior_compliance_officer: 'exceptions' };
+/** The signed-in staff member, from their own account ID and role (never a fixed list). */
+export function actorFromViewer(viewer: { accountId: string; role: string } | null | undefined): StaffActor | null {
+  if (!viewer || !(viewer.role in LANDING)) return null;
+  const role = viewer.role as StaffRole;
+  return { id: viewer.accountId, role, landingTab: LANDING[role] };
+}
+/** Who can use the assign dropdown on a ticket (Doc07 s7: people decide; CO and SCO share out the work). */
+export function canAssign(actor: { role: StaffRole }): boolean {
+  return actor.role === 'compliance_officer' || actor.role === 'senior_compliance_officer';
+}
+/** The role a ticket can be assigned to, from where it is in the flow. Closed tickets are not assigned. */
+export function assigneeRoleFor(ticket: Pick<TicketRow, 'ticket_type' | 'status'>): StaffRole | null {
+  if (ticket.status === 'closed') return null;
+  if (ticket.ticket_type === 'exception' || ticket.status === 'awaiting_senior') return 'senior_compliance_officer';
+  if (ticket.status === 'awaiting_compliance') return 'compliance_officer';
+  return 'service_officer';
+}
 export type TicketType = 'document_check' | 'person_review' | 'exception' | 'callback';
 export type TicketStatus =
   | 'new'
@@ -82,7 +101,7 @@ export const checksSchema = z.object({
   language: z.boolean(),
 }).strict();
 
-export const staffActorIdSchema = z.enum(['SO-01', 'CO-01', 'SCO-01']);
+export const staffActorIdSchema = z.string().regex(/^(SO|CO|SCO)-\d{2}$/);
 
 export const ticketActionSchema = z.object({
   actorId: staffActorIdSchema,
@@ -101,7 +120,8 @@ export const closeReviewSchema = z.object({
 }).strict();
 
 export function getActor(id: StaffActorId): StaffActor {
-  return STAFF_ACTORS.find((a) => a.id === id) ?? STAFF_ACTORS[0];
+  const found = STAFF_ACTORS.find((a) => a.id === id) ?? STAFF_ACTORS[0];
+  return { id: found.id, role: found.role, landingTab: found.landingTab };
 }
 
 export function normalizeChecks(raw: unknown): FiveChecks {

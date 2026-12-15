@@ -102,6 +102,7 @@ export async function runRpc(fn: string, args: Row): Promise<unknown> {
     case "get_live_customer_document_requests":
       return table("customer_document_requests")
         .filter((r) => r.customer_id === args.p_customer && !r.retired_at)
+        .filter((r) => { const b = table("document_setup_batches").find((x) => x.id === r.batch_id); return !b || (!b.undone_at && Date.parse(String(b.effective_at)) <= Date.now()); })
         .map((r) => ({ id: r.id, documentCode: r.document_code, reasonEn: r.reason_en, reasonAr: r.reason_ar, openedAt: r.opened_at ?? null, sentAt: r.sent_at ?? null, effectiveAt: r.effective_at ?? r.sent_at ?? nowIso() }));
     case "open_customer_document_request": {
       const r = table("customer_document_requests").find((x) => x.id === args.p_id);

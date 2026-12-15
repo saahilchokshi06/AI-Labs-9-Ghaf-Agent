@@ -1,66 +1,159 @@
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
+import { useServerFn } from '@tanstack/react-start';
 import { Download, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAppState } from './app-state';
 import { INSIGHTS_STRINGS } from '@/lib/insights-i18n';
 import { STAFF_STRINGS } from '@/lib/staff-i18n';
+import { DESK_STRINGS } from '@/lib/staff-desk-i18n';
 import { insightsQueryOptions } from '@/lib/insights-query';
-import { downloadInsightsCsv, insightsCsv, ratioPercent, type InsightsFilters, type InsightsRow } from '@/lib/insights';
+import { getTicketTrends } from '@/lib/insights.functions';
+import { downloadInsightsCsv, HEAT_HOURS, insightsCsv, ratioPercent, TREND_TYPES, type InsightsFilters, type InsightsRow } from '@/lib/insights';
+import { docName } from '@/lib/documents-i18n';
+import { ChartCard, Donut, HBars, HeatMap, Legend, StackedBars, VBars } from './charts';
 
-const card='min-w-0 rounded-3xl border border-border bg-card p-5 space-y-4';
-const control='min-h-11 w-full min-w-0 rounded-xl border border-border bg-background px-3 py-2 text-sm';
-export function StaffInsights(){
- const {lang}=useAppState();const s=INSIGHTS_STRINGS[lang];const staff=STAFF_STRINGS[lang];
- const search=getRouteApi('/_authenticated/_staff/staff').useSearch();
- const navigate=useNavigate({from:'/staff'});
- const type=['document_check','person_review','exception','callback'].includes(search.insightsType??'')?search.insightsType??'':'';
- const filters:InsightsFilters={...(search.insightsFrom?{from:search.insightsFrom}:{}),...(search.insightsTo?{to:search.insightsTo}:{}),document:search.insightsDoc??'',type:type as ''|'document_check'|'person_review'|'exception'|'callback'};
- const {data:d,refetch,isFetching}=useSuspenseQuery(insightsQueryOptions(filters));
- const update=(key:'insightsFrom'|'insightsTo'|'insightsDoc'|'insightsType',value:string)=>void navigate({search:prev=>({...prev,[key]:value||undefined}),replace:true});
- const labels=(map:Record<string,string>,key:string)=>map[key]??key;
- const number=(n:number)=>new Intl.NumberFormat('en-GB',{maximumFractionDigits:1}).format(n);
- const ratio=(r:{n:number;d:number})=>r.d?`${number(r.n)} ${s.of} ${number(r.d)} (${ratioPercent(r.n,r.d)}%)`:s.notData;
- const source=(text:string)=><p className="text-[0.8125rem] text-muted-foreground break-words">{s.source}: {text}</p>;
- const exportRows=(rows:{label:string;value:number|string;baseline?:number}[],name:string)=>downloadInsightsCsv(insightsCsv(rows,d.filters),`ghaf-insights-${name}.csv`);
- const chart=(title:string,rows:InsightsRow[],src:string,label:(key:string)=>string=(x)=>x,note?:string,baselineOnly=false)=>{
-  const max=Math.max(1,...rows.flatMap(r=>[r.value,r.baseline??0]));
-  return <section className={card} aria-label={title} key={title}>
-   <div className="flex flex-wrap items-start justify-between gap-3"><h2 className="text-xl font-bold">{title}</h2><Button variant="outline" className="min-h-11 rounded-full" onClick={()=>exportRows(rows.map(r=>({label:label(r.key),value:baselineOnly?'':r.value,...(baselineOnly?{baseline:r.value}:r.baseline!==undefined?{baseline:r.baseline}:{})})),title)}><Download className="size-4 shrink-0"/>{s.csv}</Button></div>
-   {note&&<p className="text-sm text-muted-foreground">{note}</p>}
-   {!rows.length?<p className="text-sm text-muted-foreground">{s.empty}</p>:<div className="space-y-4">{rows.map(r=><div key={r.key} className="space-y-2"><p className="text-sm font-semibold">{label(r.key)}</p><div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3"><div className="h-3 overflow-hidden rounded-full bg-tint" aria-hidden="true"><div className="h-full rounded-full bg-primary" style={{width:`${r.value/max*100}%`}}/></div><span className="text-sm tabular-nums">{baselineOnly?s.baseline:s.now}: {number(r.value)}</span></div>{r.baseline!==undefined&&<div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3"><div className="h-3 overflow-hidden rounded-full bg-tint" aria-hidden="true"><div className="h-full rounded-full bg-gold" style={{width:`${r.baseline/max*100}%`}}/></div><span className="text-sm tabular-nums">{s.baseline}: {number(r.baseline)}</span></div>}</div>)}</div>}
-   {source(src)}
-  </section>;
- };
- const pad=(keys:string[],rows:InsightsRow[])=>keys.map(key=>rows.find(r=>r.key===key)??{key,value:0});
- return <div className="space-y-5" data-testid="staff-insights" aria-busy={isFetching}>
-  <section className={card}><div className="flex flex-wrap items-start justify-between gap-3"><div><h1 className="text-3xl font-extrabold">{s.title}</h1><p className="mt-1 text-sm text-muted-foreground">{s.sub}</p></div><Button variant="outline" className="min-h-11 rounded-full" onClick={()=>void refetch()} disabled={isFetching}><RefreshCw className="size-4 shrink-0"/>{s.refresh}</Button></div>
-   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-    <label className="space-y-1 text-sm">{s.from}<input aria-label={s.from} type="date" className={control} value={d.filters.from} max={d.filters.to} onChange={e=>update('insightsFrom',e.target.value)}/></label>
-    <label className="space-y-1 text-sm">{s.to}<input aria-label={s.to} type="date" className={control} value={d.filters.to} min={d.filters.from} onChange={e=>update('insightsTo',e.target.value)}/></label>
-    <label className="space-y-1 text-sm">{s.document}<select aria-label={s.document} className={control} value={d.filters.document} onChange={e=>update('insightsDoc',e.target.value)}><option value="">{s.all}</option>{d.documentCodes.map(code=><option key={code}>{code}</option>)}</select></label>
-    <label className="space-y-1 text-sm">{s.type}<select aria-label={s.type} className={control} value={d.filters.type} onChange={e=>update('insightsType',e.target.value)}><option value="">{s.all}</option>{Object.entries(staff.types).map(([key,value])=><option key={key} value={key}>{value}</option>)}</select></label>
-   </div><p className="text-[0.8125rem] text-muted-foreground">{s.fixed}</p>
-  </section>
-  <div className="grid gap-4 xl:grid-cols-3">
-   <section className={card} aria-label={s.held}><h2 className="text-lg font-bold">{s.held}</h2><p className="text-sm">{s.baseline}: <strong data-testid="held-baseline">{ratio(d.baseline.held)}</strong></p><p className="text-sm">{s.now} · {s.blocked}: <strong data-testid="blocked-count">{number(d.now.blocked)}</strong></p><p className="text-sm text-success">{s.target}</p>{source('periodic_review: held_still_valid_and_current_at_review, on_ghaf_review_request_list; blocked_request_log')}</section>
-   <section className={card} aria-label={s.asked}><h2 className="text-lg font-bold">{s.asked}</h2><p className="text-sm">{s.baseline}: <strong data-testid="asked-baseline">{ratio(d.baseline.asked)}</strong></p><p className="text-sm">{s.now}: <strong>{ratio(d.now.asked)}</strong></p>{source('document_requests, applications (onboarding); tickets, ticket_history: waiting_on_customer')}</section>
-   <section className={card} aria-label={s.agreement}><h2 className="text-lg font-bold">{s.agreement}</h2><p className="text-sm">{s.baseline}: <strong data-testid="agreement-baseline">{ratio(d.baseline.agreement)}</strong></p><p className="text-sm">{s.now}: <strong>{ratio(d.now.agreement)}</strong></p>{source('document_register: check_result; document_check_log, tickets, ticket_history')}</section>
-  </div>
-  <div className="grid gap-4 xl:grid-cols-2">
-   {chart(s.queue,d.statuses,'tickets: status, registered_at',key=>labels(staff.statuses,key),s.queueNote)}
-   {chart(s.age,pad(['0–1','2–3','4–7','8+'],d.ages),'tickets: registered_at',key=>`${key} ${s.days}`,s.queueNote)}
-   <section className={card} aria-label={s.oldest}><h2 className="text-xl font-bold">{s.oldest}</h2>{d.oldest?<Link className="inline-block min-h-11 font-semibold text-primary underline" to="/staff/tickets/$ticketId" params={{ticketId:d.oldest.code}}>{d.oldest.code} · {d.oldest.days} {s.days}</Link>:<p className="text-sm">{s.empty}</p>}{source('tickets: registered_at, status')}</section>
-   <section className={card} aria-label={s.median}><h2 className="text-xl font-bold">{s.median}</h2><p className="text-2xl font-bold text-primary">{d.medianDays===null?s.notData:`${number(d.medianDays)} ${s.days}`}</p>{source('tickets: registered_at, decided_at; ticket_history: closed')}</section>
-   {chart(s.reasons,pad(['type','readable','valid','matches','language','other'],d.reasons),'document_check_log: outcome, rule_failed',key=>labels(s.checks,key))}
-   {chart(s.baselineReasons,d.baselineReasons,'document_requests: reason',key=>labels(s.baselineReasonLabels,key),undefined,true)}
-   {chart(s.byDoc,d.documents,'document_requests: document_code; ticket_history: waiting_on_customer')}
-   <section className={card} aria-label={s.returns}><h2 className="text-xl font-bold">{s.returns}</h2><p className="text-2xl font-bold text-primary">{ratio(d.now.returns)}</p>{source('ticket_history: second-person decisions; tickets: taken_by')}</section>
-   {chart(s.extra,[...pad(['extra_proposal','extra_approved','extra_returned'],d.setup),{key:'blocked',value:d.now.blocked}],'document_setup_activity, blocked_request_log',key=>labels(s.setupLabels,key))}
-   {chart(s.rules,pad(['rule_proposal','rule_approved','rule_returned'],d.setup),'document_setup_activity, document_setup_batches (live, not undone)',key=>labels(s.setupLabels,key))}
-   {chart(s.modes,pad(['single','bulk'],d.modes),'document_setup_activity: mode, batch_id',key=>labels(s.modeLabels,key))}
-   <section className={card} aria-label={s.shared}><h2 className="text-xl font-bold">{s.shared}</h2><p className="text-2xl font-bold text-primary">{number(d.sharedUploads)}</p><p className="text-sm">{s.sharedNote}</p>{d.legacySharedUploads>0&&<p className="text-sm text-muted-foreground">{s.legacy} {s.notData}</p>}{source('document_uploads: source_upload_id, uploaded_at')}</section>
-  </div>
-  <section className={card} aria-label={s.fair}><h2 className="text-xl font-bold">{s.fair}</h2><p className="text-sm text-muted-foreground">{s.fairNote}</p><div className="grid gap-4 xl:grid-cols-2">{['en','ar'].map(key=>{const r=d.languages.find(l=>l.key===key);return <div key={key} className="rounded-2xl border border-border p-4 space-y-2"><h3 className="font-bold">{key==='en'?s.english:s.arabic}</h3><p className="text-sm">{s.total}: {r?.total??0}</p><p className="text-sm">{s.fix}: {r?ratio({n:r.fix,d:r.total}):s.notData}</p><p className="text-sm">{s.person}: {r?ratio({n:r.person,d:r.total}):s.notData}</p></div>})}</div><Button variant="outline" className="min-h-11 rounded-full" onClick={()=>exportRows(['en','ar'].flatMap(key=>{const r=d.languages.find(l=>l.key===key);const language=key==='en'?s.english:s.arabic;return [{label:`${language} · ${s.total}`,value:r?.total??0},{label:`${language} · ${s.fix}`,value:r?ratio({n:r.fix,d:r.total}):s.notData},{label:`${language} · ${s.person}`,value:r?ratio({n:r.person,d:r.total}):s.notData}];}),'languages')}><Download className="size-4"/>{s.csv}</Button>{source('document_check_log: outcome, response_language')}</section>
- </div>;
+const SERIES_COLOR = ['var(--viz-1)', 'var(--viz-2)', 'var(--viz-3)', 'var(--viz-4)'];
+const control = 'min-h-11 w-full min-w-0 rounded-xl border border-border bg-background px-3 py-2 text-sm';
+
+export function StaffInsights() {
+  const { lang } = useAppState();
+  const s = INSIGHTS_STRINGS[lang]; const staff = STAFF_STRINGS[lang]; const k = DESK_STRINGS[lang].ins;
+  const search = getRouteApi('/_authenticated/_staff/staff').useSearch();
+  const navigate = useNavigate({ from: '/staff' });
+  const type = ['document_check', 'person_review', 'exception', 'callback'].includes(search.insightsType ?? '') ? search.insightsType ?? '' : '';
+  const filters: InsightsFilters = { ...(search.insightsFrom ? { from: search.insightsFrom } : {}), ...(search.insightsTo ? { to: search.insightsTo } : {}), document: search.insightsDoc ?? '', type: type as InsightsFilters['type'] };
+  const { data: d, refetch, isFetching } = useSuspenseQuery(insightsQueryOptions(filters));
+  const trendsFn = useServerFn(getTicketTrends);
+  const trends = useQuery({ queryKey: ['ticket_trends', filters], queryFn: () => trendsFn({ data: filters }) });
+  const update = (key: 'insightsFrom' | 'insightsTo' | 'insightsDoc' | 'insightsType', value: string) => void navigate({ search: (prev) => ({ ...prev, [key]: value || undefined }), replace: true });
+  const num = (n: number) => new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 }).format(n);
+  const pct = (r: { n: number; d: number }) => ratioPercent(r.n, r.d);
+  const tableLabels = { tableLabel: k.table, chartLabel: k.chart };
+  const pad = (keys: string[], rows: InsightsRow[]) => keys.map((key) => rows.find((r) => r.key === key) ?? { key, value: 0 });
+  const delta = (now: number | null, base: number | null, lowerIsBetter: boolean) => {
+    if (now === null || base === null) return null;
+    const diff = now - base; const good = lowerIsBetter ? diff <= 0 : diff >= 0;
+    return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[0.75rem] font-bold ${good ? 'bg-success/15 text-success' : 'bg-destructive/15 text-destructive'}`}>{diff > 0 ? '▲' : diff < 0 ? '▼' : '•'} {num(Math.abs(diff))} {k.pts}</span>;
+  };
+
+  // Status groups for the donut: five groups, closed in a neutral grey.
+  const st = (keys: string[]) => d.statuses.filter((r) => keys.includes(r.key)).reduce((a, r) => a + r.value, 0);
+  const groups = [
+    { label: k.groups.new, value: st(['new']), color: 'var(--viz-3)' },
+    { label: k.groups.working, value: st(['in_progress', 'returned']), color: 'var(--viz-1)' },
+    { label: k.groups.waiting, value: st(['waiting_on_customer']), color: 'var(--viz-2)' },
+    { label: k.groups.approval, value: st(['awaiting_compliance', 'awaiting_senior']), color: 'var(--viz-4)' },
+    { label: k.groups.closed, value: st(['closed']), color: 'var(--muted-foreground)' },
+  ];
+  const groupTotal = groups.reduce((a, g) => a + g.value, 0);
+  const ages = pad(['0–1', '2–3', '4–7', '8+'], d.ages).map((r) => ({ label: `${r.key} ${k.days}`, value: r.value, color: r.key === '8+' ? 'var(--viz-late)' : 'var(--viz-1)' }));
+  const reasons = pad(['type', 'readable', 'valid', 'matches', 'language', 'other'], d.reasons).map((r) => ({ label: s.checks[r.key as keyof typeof s.checks] ?? r.key, value: r.value }));
+  const docs = [...d.documents].sort((a, b) => b.value - a.value).slice(0, 6).map((r) => ({ label: `${r.key} · ${docName(r.key, null, lang)}`, value: r.value }));
+  const t = trends.data;
+  const weekLabels = (t?.weeks ?? []).map((w) => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-AE-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${w.start}T00:00:00Z`)));
+  const shownTypes = TREND_TYPES.filter((ty) => !filters.type || ty === filters.type);
+  const series = shownTypes.map((ty) => ({ label: staff.types[ty], color: SERIES_COLOR[TREND_TYPES.indexOf(ty)]!, values: (t?.weeks ?? []).map((w) => w.counts[ty]) }));
+
+  const heldBase = pct(d.baseline.held), askedBase = pct(d.baseline.asked), askedNow = pct(d.now.asked), agreeBase = pct(d.baseline.agreement), agreeNow = pct(d.now.agreement);
+  const ratio = (r: { n: number; d: number }) => (r.d ? `${num(r.n)} ${s.of} ${num(r.d)}` : s.notData);
+  const kpi = 'min-w-0 space-y-1.5 rounded-3xl border border-border bg-card p-5';
+
+  return (
+    <div className="space-y-4" data-testid="staff-insights" aria-busy={isFetching || trends.isFetching}>
+      <section className="space-y-4 rounded-3xl border border-border bg-card p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div><h1 className="text-2xl font-extrabold">{s.title}</h1><p className="mt-1 text-sm text-muted-foreground">{s.sub}</p></div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" className="min-h-11 rounded-full" onClick={() => { void refetch(); void trends.refetch(); }} disabled={isFetching}><RefreshCw className="size-4 shrink-0" />{s.refresh}</Button>
+            <Button variant="outline" className="min-h-11 rounded-full" onClick={() => downloadInsightsCsv(insightsCsv([...d.statuses.map((r) => ({ label: staff.statuses[r.key as keyof typeof staff.statuses] ?? r.key, value: r.value })), ...d.reasons.map((r) => ({ label: r.key, value: r.value })), ...d.documents.map((r) => ({ label: r.key, value: r.value }))], d.filters), 'ghaf-insights.csv')}><Download className="size-4 shrink-0" />{s.csv}</Button>
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <label className="space-y-1 text-sm">{s.from}<input aria-label={s.from} type="date" className={control} value={d.filters.from} max={d.filters.to} onChange={(e) => update('insightsFrom', e.target.value)} /></label>
+          <label className="space-y-1 text-sm">{s.to}<input aria-label={s.to} type="date" className={control} value={d.filters.to} min={d.filters.from} onChange={(e) => update('insightsTo', e.target.value)} /></label>
+          <label className="space-y-1 text-sm">{s.document}<select aria-label={s.document} className={control} value={d.filters.document} onChange={(e) => update('insightsDoc', e.target.value)}><option value="">{s.all}</option>{d.documentCodes.map((code) => <option key={code}>{code}</option>)}</select></label>
+          <label className="space-y-1 text-sm">{s.type}<select aria-label={s.type} className={control} value={d.filters.type} onChange={(e) => update('insightsType', e.target.value)}><option value="">{s.all}</option>{Object.entries(staff.types).map(([key, value]) => <option key={key} value={key}>{value}</option>)}</select></label>
+        </div>
+      </section>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <section className={kpi} aria-label={k.heldTitle}>
+          <p className="text-[0.8125rem] font-medium text-muted-foreground">{k.heldTitle}</p>
+          <p className="text-3xl font-extrabold tabular-nums">{heldBase ?? '—'}<span className="text-base font-semibold text-muted-foreground">%</span></p>
+          <p className="text-[0.75rem] text-muted-foreground">{k.baseline}: <strong data-testid="held-baseline">{ratio(d.baseline.held)}</strong></p>
+          <p className="text-[0.8125rem] font-semibold text-success">{k.heldNow(d.now.blocked)}<span className="sr-only" data-testid="blocked-count">{num(d.now.blocked)}</span></p>
+        </section>
+        <section className={kpi} aria-label={k.askedTitle}>
+          <p className="text-[0.8125rem] font-medium text-muted-foreground">{k.askedTitle}</p>
+          <p className="text-3xl font-extrabold tabular-nums">{askedNow ?? '—'}<span className="text-base font-semibold text-muted-foreground">%</span></p>
+          <p className="flex flex-wrap items-center gap-1.5 text-[0.75rem] text-muted-foreground">{delta(askedNow, askedBase, true)}<span>{k.baseline}: <strong data-testid="asked-baseline">{ratio(d.baseline.asked)}</strong></span></p>
+        </section>
+        <section className={kpi} aria-label={k.agreeTitle}>
+          <p className="text-[0.8125rem] font-medium text-muted-foreground">{k.agreeTitle}</p>
+          <p className="text-3xl font-extrabold tabular-nums">{agreeNow ?? '—'}<span className="text-base font-semibold text-muted-foreground">%</span></p>
+          <p className="flex flex-wrap items-center gap-1.5 text-[0.75rem] text-muted-foreground">{delta(agreeNow, agreeBase, false)}<span>{k.baseline}: <strong data-testid="agreement-baseline">{ratio(d.baseline.agreement)}</strong></span></p>
+        </section>
+        <section className={kpi} aria-label={k.medianTitle}>
+          <p className="text-[0.8125rem] font-medium text-muted-foreground">{k.medianTitle}</p>
+          <p className="text-3xl font-extrabold tabular-nums">{d.medianDays === null ? '—' : num(d.medianDays)}<span className="text-base font-semibold text-muted-foreground"> {k.days}</span></p>
+          <p className="text-[0.75rem] text-muted-foreground">{k.oldest}: {d.oldest ? <Link className="font-semibold text-primary underline" to="/staff/tickets/$ticketId" params={{ ticketId: d.oldest.code }}>{d.oldest.code} · {d.oldest.days} {k.days}</Link> : k.noData}</p>
+        </section>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-3">
+        <ChartCard className="xl:col-span-2" title={k.week} sub={k.weekSub} {...tableLabels} legend={<Legend items={series.map((x) => ({ label: x.label, color: x.color }))} />}
+          table={{ head: ['', ...series.map((x) => x.label)], rows: weekLabels.map((w, i) => [w, ...series.map((x) => x.values[i] ?? 0)]) }}>
+          {trends.isPending ? <div className="h-56 animate-pulse rounded-2xl bg-muted" /> : <StackedBars labels={weekLabels} series={series} empty={k.noData} />}
+        </ChartCard>
+        <ChartCard title={k.donut} sub={k.donutSub} {...tableLabels} legend={<Legend items={groups.map((g) => ({ label: g.label, color: g.color, value: g.value }))} />}
+          table={{ head: ['', k.total], rows: groups.map((g) => [g.label, g.value]) }}>
+          <Donut items={groups} center={String(groupTotal)} centerLabel={k.total} empty={k.noData} />
+        </ChartCard>
+        <ChartCard className="xl:col-span-2" title={k.heat} sub={k.heatSub} {...tableLabels}
+          table={{ head: ['', ...HEAT_HOURS], rows: k.weekdays.map((day, i) => [day, ...(t?.heat[i] ?? HEAT_HOURS.map(() => 0))]) }}>
+          {trends.isPending ? <div className="h-56 animate-pulse rounded-2xl bg-muted" /> : <HeatMap rows={k.weekdays} cols={[...HEAT_HOURS]} values={t?.heat ?? []} fewer={k.fewer} more={k.more} />}
+        </ChartCard>
+        <ChartCard title={k.age} sub={k.ageSub} {...tableLabels} table={{ head: ['', k.total], rows: ages.map((a) => [a.label, a.value]) }}>
+          <VBars items={ages} empty={k.noData} />
+        </ChartCard>
+        <ChartCard title={k.reasons} sub={k.reasonsSub} {...tableLabels} table={{ head: ['', k.total], rows: reasons.map((r) => [r.label, r.value]) }}>
+          <HBars items={reasons} empty={k.noData} />
+        </ChartCard>
+        <ChartCard title={k.docs} sub={k.docsSub} {...tableLabels} table={{ head: ['', k.total], rows: docs.map((r) => [r.label, r.value]) }}>
+          <HBars items={docs} empty={k.noData} />
+        </ChartCard>
+        <ChartCard title={k.closedBy} sub={k.closedBySub} {...tableLabels} table={{ head: ['', k.total], rows: (t?.closedBy ?? []).map((r) => [r.id, r.value]) }}>
+          <HBars items={(t?.closedBy ?? []).map((r) => ({ label: r.id, value: r.value }))} empty={k.noData} />
+        </ChartCard>
+      </div>
+
+      <section className="space-y-3 rounded-3xl border border-border bg-card p-5" aria-label={s.fair}>
+        <h2 className="text-base font-bold">{s.fair}</h2>
+        <p className="text-[0.8125rem] text-muted-foreground">{s.fairNote}</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(['en', 'ar'] as const).map((key) => {
+            const r = d.languages.find((l) => l.key === key);
+            return (
+              <div key={key} className="space-y-1 rounded-2xl border border-border p-4 text-sm">
+                <h3 className="font-bold">{key === 'en' ? s.english : s.arabic}</h3>
+                <p>{s.total}: <strong className="tabular-nums">{r?.total ?? 0}</strong></p>
+                <p>{s.fix}: <strong className="tabular-nums">{r?.total ? `${ratioPercent(r.fix, r.total)}%` : s.notData}</strong> · {s.person}: <strong className="tabular-nums">{r?.total ? `${ratioPercent(r.person, r.total)}%` : s.notData}</strong></p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <details className="rounded-3xl border border-border bg-card p-5">
+        <summary className="cursor-pointer text-sm font-semibold">{k.moreMeasures}</summary>
+        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
+          <div className="rounded-2xl border border-border p-4"><dt className="text-muted-foreground">{s.returns}</dt><dd className="mt-1 text-xl font-bold tabular-nums">{d.now.returns.d ? `${ratioPercent(d.now.returns.n, d.now.returns.d)}%` : s.notData}</dd></div>
+          <div className="rounded-2xl border border-border p-4"><dt className="text-muted-foreground">{s.shared}</dt><dd className="mt-1 text-xl font-bold tabular-nums">{num(d.sharedUploads)}</dd></div>
+          <div className="rounded-2xl border border-border p-4"><dt className="text-muted-foreground">{s.baselineReasons}</dt><dd className="mt-1 space-y-0.5">{d.baselineReasons.slice(0, 5).map((r) => <p key={r.key}>{s.baselineReasonLabels[r.key as keyof typeof s.baselineReasonLabels] ?? r.key}: <strong className="tabular-nums">{num(r.value)}</strong></p>)}</dd></div>
+        </dl>
+        <p className="mt-3 text-[0.75rem] text-muted-foreground">{s.source}: tickets, ticket_history, document_check_log, document_requests, periodic_review, document_uploads</p>
+      </details>
+    </div>
+  );
 }
