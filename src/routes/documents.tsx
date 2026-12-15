@@ -5,6 +5,7 @@ import { useAppState } from "@/components/ghaf/app-state";
 import { getPublicRules } from "@/lib/required-docs.functions";
 import { groupRules } from "@/lib/required-docs";
 import { HOME_STRINGS } from "@/lib/home-i18n";
+import { RequiredDocsWizard } from "@/components/ghaf/RequiredDocsWizard";
 
 const rulesQuery = queryOptions({ queryKey: ["public-rules"], queryFn: () => getPublicRules(), staleTime: 5 * 60_000 });
 const TITLE = "Required documents · Ghaf Bank";
@@ -32,11 +33,14 @@ function DocumentsPage() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <TopBar action={<Link to="/login" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 py-2 text-[0.8125rem] font-semibold text-primary-foreground hover:bg-primary/90">{h.logIn}</Link>} />
-      <main className="mx-auto max-w-[60rem] px-4 py-10 md:px-6">
+      <main className="mx-auto max-w-[72rem] px-4 py-10 md:px-6">
         <Link to="/" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">{h.back}</Link>
         <h1 className="mt-2 text-3xl font-extrabold">{h.docsTitle}</h1>
         <p className="mt-2 text-muted-foreground">{h.docsIntro}</p>
-        <div className="mt-8 space-y-8">
+        <RequiredDocsWizard rules={data} lang={lang} />
+        <details className="group mt-10 rounded-3xl border border-border bg-card p-6">
+        <summary className="min-h-11 cursor-pointer text-lg font-bold">{h.wizard.full}</summary>
+        <div className="mt-6 space-y-8">
           {groups.map((g) => (
             <section key={g.group} aria-labelledby={`g-${g.group}`}>
               <h2 id={`g-${g.group}`} className="text-lg font-bold">{h.groups[g.group]}</h2>
@@ -54,7 +58,8 @@ function DocumentsPage() {
             </section>
           ))}
         </div>
-        <p className="mt-8 text-[0.75rem] text-muted-foreground">{h.docsSource}</p>
+        </details>
+        <p className="mt-8 text-[0.8125rem] text-muted-foreground">{h.docsSource}</p>
       </main>
     </div>
   );

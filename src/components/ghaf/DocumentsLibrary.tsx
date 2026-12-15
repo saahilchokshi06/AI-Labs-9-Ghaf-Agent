@@ -113,7 +113,7 @@ export function PreviewPane({ title, url, mimeType, onClose, d, isPending, isErr
   );
 }
 
-export function DocumentsLibrary({ onUpload, onPerson }: { onUpload: (code: string, slot: number) => void; onPerson: () => void }) {
+export function DocumentsLibrary({ onUpload, onPerson, embedded = false }: { onUpload: (code: string, slot: number) => void; onPerson: () => void; embedded?: boolean }) {
   const { lang, customerId } = useAppState();
   const d = DOCUMENTS_STRINGS[lang];
   const { data, isPending, isError } = useMyDocuments();
@@ -128,11 +128,11 @@ export function DocumentsLibrary({ onUpload, onPerson }: { onUpload: (code: stri
   return (
     <div className={cn("grid gap-6", open && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
       <div className="space-y-5">
-        <header>
+        {embedded ? <p className="text-[0.8125rem] text-muted-foreground">{d.noDelete}</p> : <header>
           <h1 className="text-3xl font-bold">{d.heading}</h1>
           <p className="mt-1 text-muted-foreground">{d.intro}</p>
           <p className="mt-1 text-[0.8125rem] text-muted-foreground">{d.noDelete}</p>
-        </header>
+        </header>}
         {DOCUMENT_GROUPS.map((g) => {
           const slots = data.slots.filter((s) => (g.codes as readonly string[]).includes(s.documentCode));
           if (!slots.length) return null;

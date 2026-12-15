@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { useAppState } from "./app-state";
 import { SourcesToggle } from "./SourcesToggle";
 
-export function VaultPanel() {
+export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
   const { t, lang, customerId } = useAppState();
   const v = t.vault;
   const [emailInput, setEmailInput] = useState("");
@@ -110,11 +110,11 @@ export function VaultPanel() {
 
   return (
     <div className="space-y-6">
-      <header>
+      {embedded ? <h2 className="text-xl font-bold">{v.renewalTitle}</h2> : <header>
         <p className="text-[0.8125rem] font-medium text-muted-foreground">{t.breadcrumb}</p>
         <h1 className="mt-2 text-3xl font-extrabold md:text-4xl">{v.heading}</h1>
         <p className="mt-2 text-sm text-muted-foreground">{v.sub}</p>
-      </header>
+      </header>}
 
       {!unlocked ? (
         <section className="space-y-4 rounded-3xl border border-border bg-card p-6">

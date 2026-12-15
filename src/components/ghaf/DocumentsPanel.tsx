@@ -7,7 +7,8 @@ import { DOCUMENTS_STRINGS, docName } from '@/lib/documents-i18n';
 import { DocumentsLibrary, documentsQueryKey, slotLabel, useMyDocuments } from './DocumentsLibrary';
 import { useServerFn } from '@tanstack/react-start';
 import { ArrowLeft, Camera, Check, CheckCircle2, FileText, LoaderCircle, Trash2, Upload } from 'lucide-react';
-import { differenceInCalendarDays, parseISO } from 'date-fns';
+import { addDays, differenceInCalendarDays, format, parseISO, subMonths } from 'date-fns';
+import { cutoffFor, cutoffText } from '@/lib/cutoff';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { answersComplete, answersSchema, requirements, type CheckAnswers, type CheckResult } from '@/lib/document-check';
@@ -26,8 +27,8 @@ import { BUSINESS_STRINGS, businessTypeLabel } from '@/lib/businesses-i18n';
 import { saveHandover } from '@/lib/handover.functions';
 import { isSentBusinessSlot, requestedDocumentCounts, sharedFileAnswers } from '@/lib/businesses';
 
-export function DocumentsPanel({ rows, selected, onSelect, onBack, onPerson }: {
-  rows: ReviewRow[]; selected: string | null; onSelect: (key: string | null) => void; onBack: () => void; onPerson: () => void;
+export function DocumentsPanel({ rows, selected, onSelect, onBack, onPerson, embedded = false }: {
+  rows: ReviewRow[]; selected: string | null; onSelect: (key: string | null) => void; onBack: () => void; onPerson: () => void; embedded?: boolean;
 }) {
   const { t, lang, customerId, checkResults } = useAppState();
   const c = CHECK_STRINGS[lang];
@@ -45,13 +46,13 @@ export function DocumentsPanel({ rows, selected, onSelect, onBack, onPerson }: {
   const selectedSlot=slots.find(s=>s.documentCode===code&&s.slot===slot);
   if (!current) {
     return <section className="space-y-6">
-      <Button variant="ghost" onClick={onBack} className="min-h-11 rounded-full"><ArrowLeft className="rtl:-scale-x-100" />{c.back}</Button>
-      <DocumentsLibrary onUpload={(docCode, docSlot) => onSelect(`${docCode}:${docSlot}`)} onPerson={onPerson} />
+      {!embedded && <Button variant="ghost" onClick={onBack} className="min-h-11 rounded-full"><ArrowLeft className="rtl:-scale-x-100" />{c.back}</Button>}
+      <DocumentsLibrary embedded={embedded} onUpload={(docCode, docSlot) => onSelect(`${docCode}:${docSlot}`)} onPerson={onPerson} />
     </section>;
   }
   const slotName = (current.slots ?? 1) > 1 ? slotLabel({ documentCode: current.document_code, documentType: '', slot, slots: current.slots ?? 1, held: false, latest: null }, DOCUMENTS_STRINGS[lang]) : null;
   return <section className="space-y-6">
-    <Button variant="ghost" onClick={() => onSelect(null)} className="min-h-11 rounded-full"><ArrowLeft className="rtl:-scale-x-100" />{DOCUMENTS_STRINGS[lang].heading}</Button>
+    <Button variant="ghost" onClick={() => onSelect(null)} className="min-h-11 rounded-full"><ArrowLeft className="rtl:-scale-x-100" />{embedded ? t.nav.vault : DOCUMENTS_STRINGS[lang].heading}</Button>
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h1 className="text-3xl font-bold">{c.heading}</h1>
       {remainingCount > 0 && (
@@ -148,6 +149,16 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
     if (!(chosen.type.startsWith('image/') || chosen.type === 'application/pdf')) { setError(c.invalidFile); return; }
     setFile(chosen); setSavedUploadId(null); setSubmissionKey(null); setResult(null); setJustPassed(false); setError(''); setSubmittedTargets([]); setSharedResults({}); setSharedErrors({}); sharedKeys.current.clear();
     setStep(req.supported && (req.address || req.dates.length > 0) ? 2 : 3);
+  };
+  const cutoff = cutoffFor(row.rule, lang);
+  // Live verdict for each date as it is typed: the same cutoffs evaluateDocument uses (Doc07 s3).
+  const dateVerdict = (key: 'expiryDate' | 'issueDate' | 'tenancyEnd'): 'ok' | 'bad' | null => {
+    const v = answers[key]; if (!v || !today || answers[`${key}Uncertain`]) return null;
+    if (key === 'expiryDate') return v < format(addDays(parseISO(today), req.minimumDays), 'yyyy-MM-dd') ? 'bad' : 'ok';
+    if (key === 'tenancyEnd') return v < today ? 'bad' : 'ok';
+    if (req.months === null) return null;
+    if (v > today) return null; // a future issue date goes to a person
+    return v < format(subMonths(parseISO(today), req.months), 'yyyy-MM-dd') ? 'bad' : 'ok';
   };
   const expiryDays = today && answers.expiryDate && !answers.expiryDateUncertain
     ? differenceInCalendarDays(parseISO(answers.expiryDate), parseISO(today)) : null;
@@ -251,6 +262,23 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
       {!sharedSource && targetsQuery.isError && <p role="alert" className="text-sm text-destructive">{b.error}</p>}
       {step === 1 && !sharedSource && (
         <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            {cutoff && (
+              <div className="rounded-2xl bg-primary p-4 text-primary-foreground">
+                <p className="text-[0.8125rem] text-primary-foreground/75">{cutoff.lead}</p>
+                <p className="text-2xl font-extrabold text-lime" dir="auto">{cutoff.date}</p>
+                {cutoff.extra && <p className="text-[0.8125rem] text-primary-foreground/75">{cutoff.extra}</p>}
+              </div>
+            )}
+            <div className={cn('rounded-2xl border border-border bg-background p-4', !cutoff && 'sm:col-span-2')}>
+              <p className="text-sm font-bold">{c.beforeTitle}</p>
+              <ul className="mt-2 space-y-1.5 text-sm">
+                {[...c.before, ...(row.document_code === 'IDO' || row.document_code === 'IDS' ? [] : [c.nameMatch])].map((line) => (
+                  <li key={line} className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />{line}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
           <div
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
             onDragLeave={() => setDragOver(false)}
@@ -320,6 +348,11 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="flex min-h-11 items-center gap-2 text-[0.8125rem] text-muted-foreground"><input type="checkbox" className="h-4 w-4" checked={answers[`${key}Uncertain`] ?? false}
                   onChange={(e) => update({ ...answers, [`${key}Uncertain`]: e.target.checked })} />{c.unsure}</label>
+                {dateVerdict(key) && (
+                  <span role="status" className={cn('basis-full rounded-xl px-3 py-2 text-[0.8125rem] font-semibold', dateVerdict(key) === 'ok' ? 'bg-success/15 text-success' : 'bg-destructive/10 text-destructive')}>
+                    {dateVerdict(key) === 'ok' ? c.dateOk : c.dateBad(cutoffText(row.rule, lang) ?? '')}
+                  </span>
+                )}
                 {key === 'expiryDate' && expiryDays !== null && expiryTone && (
                   <span
                     data-testid="days-to-expiry"

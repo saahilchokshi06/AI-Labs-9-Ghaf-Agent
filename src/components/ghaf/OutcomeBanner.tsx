@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertCircle, CheckCircle2, Clock, HelpCircle, MessageCircle } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, Clock, HelpCircle, MessageCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getFixGuides } from "@/lib/customer-extras.functions";
-import type { CheckResult } from "@/lib/document-check";
+import { requirements, type CheckResult } from "@/lib/document-check";
 import { CHECK_STRINGS, documentMessage } from "@/lib/i18n";
 import { mapRuleFailedToGuideKey } from "@/lib/reminders";
 import { cn } from "@/lib/utils";
@@ -56,6 +56,16 @@ export function OutcomeBanner({
         : t.outcomeBanner.fix;
 
   const message = documentMessage(result, lang);
+  // "What we checked": only the checks this rule really runs, marked from ruleFailed. Never shown for a person outcome.
+  const c = CHECK_STRINGS[lang];
+  const req = requirements(result.rule, { confirmations: {} });
+  const failed = result.ruleFailed;
+  const dateFail = failed === "expired" || failed === "minimum_validity" || failed === "issued_within" || failed === "tenancy_ended";
+  const checks: { label: string; ok: boolean }[] = result.outcome === "person" ? [] : [
+    ...(req.dates.length > 0 || req.address || req.months !== null ? [{ label: c.checks.date, ok: !dateFail }] : []),
+    ...(req.confirmations.length > 0 ? [{ label: c.checks.rule, ok: !(failed && req.confirmations.includes(failed as never)) }] : []),
+    { label: c.checks.language, ok: failed !== "translation" },
+  ];
 
   return (
     <>
@@ -69,8 +79,22 @@ export function OutcomeBanner({
           <div className="min-w-0 flex-1 space-y-1">
             <p className="text-sm font-bold">{title}</p>
             <p className="text-sm leading-relaxed" data-testid="result-line">{message}</p>
+            {!compact && checks.length > 0 && (
+              <div className="pt-2">
+                <p className="text-[0.8125rem] font-semibold">{c.checkedTitle}</p>
+                <ul className="mt-1.5 space-y-1.5">
+                  {checks.map((k) => (
+                    <li key={k.label} className="flex items-center gap-2 text-sm">
+                      <span className={cn("grid size-6 shrink-0 place-items-center rounded-full", k.ok ? "bg-primary text-lime" : "bg-destructive/15 text-destructive")}>
+                        {k.ok ? <Check className="size-3.5" aria-hidden="true" /> : <X className="size-3.5" aria-hidden="true" />}
+                      </span>{k.label}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {result.outcome !== "person" && !compact && (
-              <p className="text-[0.8125rem] text-muted-foreground">{CHECK_STRINGS[lang].officer}</p>
+              <p className="text-[0.8125rem] text-muted-foreground">{c.officer} {c.aiNote}</p>
             )}
           </div>
         </div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { RotateCcw, Send, ThumbsDown, ThumbsUp } from "lucide-react";
+import { RotateCcw, Send, ThumbsDown, ThumbsUp, Minus, X } from "lucide-react";
 import { TreeLogo } from "./TreeLogo";
 import { useAppState } from "./app-state";
 import { OutcomeBanner } from "./OutcomeBanner";
@@ -21,7 +21,7 @@ interface Msg {
   result?: CheckResult;
 }
 
-export function ChatPanel({ toSend, sent, held, empty = false, locked = false, extraRequests = [] }: { toSend: number; sent: number; held: number; empty?: boolean; locked?: boolean; extraRequests?: (ExtraRequest & { documentName: string })[] }) {
+export function ChatPanel({ toSend, sent, held, empty = false, locked = false, extraRequests = [], onMinimise, onClose }: { toSend: number; sent: number; held: number; empty?: boolean; locked?: boolean; extraRequests?: (ExtraRequest & { documentName: string })[]; onMinimise?: () => void; onClose?: () => void }) {
   const { t, lang, customerId, currentCustomer, checkEvents, personRequests, requestPerson, handoverError, handoverBusy } = useAppState();
   const sendFeedback = useServerFn(saveChatFeedback);
   const [ratings, setRatings] = useState<Record<string, "up" | "down">>({});
@@ -99,7 +99,7 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col rounded-3xl border border-border bg-card">
+    <div className="flex h-full min-h-0 flex-col rounded-3xl border border-border bg-card shadow-2xl">
       <div className="flex items-center gap-3 border-b border-border p-4">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary text-lime">
           <TreeLogo />
@@ -121,6 +121,18 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
         >
           <RotateCcw className="h-4 w-4" />
         </Button>
+        {onMinimise && (
+          <Button type="button" variant="ghost" size="icon" onClick={onMinimise} aria-label={t.minimiseChat} title={t.minimiseChat}
+            className="grid min-h-11 min-w-11 place-items-center rounded-full border border-border text-muted-foreground hover:text-foreground">
+            <Minus className="h-4 w-4" />
+          </Button>
+        )}
+        {onClose && (
+          <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label={t.closeChat} title={t.closeChat}
+            className="grid min-h-11 min-w-11 place-items-center rounded-full border border-border text-muted-foreground hover:text-foreground">
+            <X className="h-4 w-4" />
+          </Button>
+        )}
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
         {msgs.map((m) => (
