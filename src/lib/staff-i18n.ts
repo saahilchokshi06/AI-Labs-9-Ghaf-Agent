@@ -72,6 +72,9 @@ export const STAFF_STRINGS = {
       callback_confirmed: 'Call confirmed',
       callback_new_time: 'Another call time suggested',
       callback_time_kept: 'Customer kept the suggested time',
+      staff_note: 'Staff note',
+      contact_email_draft: 'Email draft saved (not sent)',
+      contact_call: 'Call logged',
     } as Record<string, string>,
     waitingDays: (d: number) => `waiting ${d} day${d === 1 ? '' : 's'}`,
     remindersSent: (n: number, last: string | null) =>
@@ -205,6 +208,9 @@ export const STAFF_STRINGS = {
       callback_confirmed: 'تم تأكيد المكالمة',
       callback_new_time: 'تم اقتراح وقت آخر للمكالمة',
       callback_time_kept: 'أبقى العميل على الوقت المقترح',
+      staff_note: 'ملاحظة داخلية',
+      contact_email_draft: 'حُفظت مسودة بريد (لم تُرسل)',
+      contact_call: 'تم تسجيل مكالمة',
     } as Record<string, string>,
     waitingDays: (d: number) => `ينتظر منذ ${d} يوم`,
     remindersSent: (n: number, last: string | null) =>

@@ -23,6 +23,8 @@ import { docName } from '@/lib/documents-i18n';
 import { STAFF_STRINGS, type StaffStrings } from '@/lib/staff-i18n';
 import { TICKET_STRINGS, type TicketStrings } from '@/lib/ticket-i18n';
 import { cn } from '@/lib/utils';
+import { NOTES_STRINGS } from '@/lib/staff-notes-i18n';
+import { StaffNotes, useStaffNotes } from './StaffNotes';
 
 const ticketKey = (code: string) => ['ticket_detail', code] as const;
 
@@ -73,7 +75,7 @@ function Preview({ customerId, uploadId, mimeType, pages, t }: { customerId: str
   );
 }
 
-type PageTab = 'overview' | 'document' | 'customer' | 'history';
+type PageTab = 'overview' | 'document' | 'customer' | 'notes' | 'history';
 const PRIMARY: Outcome[] = ['pass_to_compliance', 'accept_document', 'allow_exception'];
 
 export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
@@ -92,6 +94,7 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
   const [sent, setSent] = useState(false);
   const refresh = () => { void qc.invalidateQueries({ queryKey: ticketKey(ticketCode) }); void qc.invalidateQueries({ queryKey: ['staff_data'] }); };
 
+  const notesCount = useStaffNotes(q.data?.ticket.customer_id ?? '').data?.length ?? 0;
   const takeFn = useServerFn(performTicketAction);
   const releaseFn = useServerFn(releaseTicket);
   const assignFn = useServerFn(assignTicket);
@@ -123,7 +126,7 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
 
   return (
     <Shell>
-      <div className="pb-24">
+      <div className="pb-32 md:pb-24">
         <div className="mb-4"><TicketBack trail={[DESK_STRINGS[lang].tabs.tickets, tk.ticket_code]} /></div>
 
         {/* Object header */}
@@ -186,10 +189,10 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
 
         {/* Anchor tabs */}
         <nav className="sticky top-0 z-10 flex gap-1 overflow-x-auto overflow-y-hidden rounded-b-3xl border border-t-0 border-border bg-card px-3" role="tablist" aria-label={tk.ticket_code}>
-          {(['overview', 'document', 'customer', 'history'] as const).map((key) => (
+          {(['overview', 'document', 'customer', 'notes', 'history'] as const).map((key) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} data-testid={`tab-${key}`}
               className={cn('-mb-px min-h-12 whitespace-nowrap border-b-2 px-4 text-sm font-semibold', tab === key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}>
-              {key === 'history' ? `${k.history} (${d.history.length})` : k[key]}
+              {key === 'history' ? `${k.history} (${d.history.length})` : key === 'notes' ? NOTES_STRINGS[lang].tab(notesCount) : k[key]}
             </button>
           ))}
         </nav>
@@ -206,14 +209,17 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
           )}
           {tab === 'document' && (tk.document_code ? <DocumentReview d={d} t={t} lang={lang} /> : <ExceptionFacts d={d} t={t} />)}
           {tab === 'customer' && <CustomerTab d={d} t={t} lang={lang} />}
+          {tab === 'notes' && <StaffNotes key={tk.id} customerId={tk.customer_id} tickets={[]} current={{ id: tk.id, code: tk.ticket_code }} lang={lang} onSaved={refresh} />}
           {tab === 'history' && <HistoryCard d={d} t={t} s={s} />}
         </div>
       </div>
 
       {/* Footer action bar */}
       <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur" aria-label={k.actionsLabel}>
-        <div className="mx-auto flex max-w-[90rem] flex-wrap items-center gap-2 px-4 py-3 md:px-6">
-          <span className="me-auto text-[0.8125rem] text-muted-foreground">{options.length || canTake ? decider : k.nothingToDo}</span>
+        <div className="mx-auto max-w-[90rem] px-4 py-2.5 md:flex md:flex-wrap md:items-center md:gap-2 md:px-6 md:py-3">
+          <span className="block truncate text-[0.75rem] text-muted-foreground md:me-auto md:text-[0.8125rem]">{options.length || canTake ? decider : k.nothingToDo}</span>
+          {/* On a phone the buttons sit in one row that scrolls sideways, so the bar stays short. */}
+          <div className="mt-1.5 flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&>*]:shrink-0 md:mt-0 md:flex-wrap md:overflow-visible">
           {canRelease(actor, tk) && <Button type="button" variant="ghost" disabled={release.isPending} onClick={() => release.mutate(tk.id)} className="min-h-11 rounded-full">{t.release}</Button>}
           {canTake && <Button type="button" disabled={take.isPending} onClick={() => take.mutate(tk.id)} className="min-h-11 rounded-full bg-gold font-semibold text-gold-foreground hover:bg-gold/90">{t.take}</Button>}
           {[...options].sort((a, b) => Number(PRIMARY.includes(a)) - Number(PRIMARY.includes(b))).map((o) => {
@@ -223,6 +229,7 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
                 onClick={() => { setOutcome(o); setSent(false); }} className="min-h-11 rounded-full">{t.outcomes[o]}</Button>
             );
           })}
+          </div>
         </div>
       </footer>
 

@@ -146,7 +146,8 @@ function BusinessCustomerPage({ initialSection = 'overview' }: { initialSection?
         </aside>
         <div className="space-y-3 md:hidden">
           <BusinessSwitcher />
-          <nav className="flex gap-1 overflow-x-auto pb-1" aria-label={t.yourAccount}>{nav}</nav>
+          {/* One row that scrolls sideways; items keep their width so words never break letter by letter. */}
+          <nav className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&>*]:shrink-0 [&>*]:whitespace-nowrap [&_*]:[overflow-wrap:normal]" aria-label={t.yourAccount}>{nav}</nav>
         </div>
 
         <main className="min-w-0 pb-24">

@@ -211,6 +211,10 @@
   .flex > *, .inline-flex > *, .grid > * {
     min-width: 0;
   }
+  /* Tables sit in sideways scrollers: size columns to whole words (break-word does not shrink min-content). */
+  table {
+    overflow-wrap: break-word;
+  }
   body {
     overflow-wrap: anywhere;
     font-family: var(--font-sans);

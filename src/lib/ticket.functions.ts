@@ -41,7 +41,7 @@ async function actorFor(context: Parameters<typeof import('./viewer.server').req
 
 export const getTicketDetail = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ ticketCode: z.string().regex(/^TK-\d{4,6}$/) }).strict().parse(d))
+  .inputValidator((d) => z.object({ ticketCode: z.string().regex(/^[A-Z]{2}-\d{4,6}$/) }).strict().parse(d))
   .handler(async ({ data, context }): Promise<TicketDetail> => {
     const opener = await actorFor(context);
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');

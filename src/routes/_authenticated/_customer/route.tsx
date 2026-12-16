@@ -7,7 +7,8 @@ export const Route = createFileRoute("/_authenticated/_customer")({
   beforeLoad: ({ context, search, location }) => {
     if (context.viewer.role !== "customer") throw redirect({ to: "/staff" });
     const ids = context.viewer.businessIds ?? [];
-    if (search.business && !ids.includes(search.business)) throw new Error('Business unavailable.');
+    // An old or mistyped link: go to the customer's own businesses instead of an error page.
+    if (search.business && !ids.includes(search.business)) throw redirect({ to: ids.length > 1 ? '/businesses' : '/review' });
     if (!search.business && ids.length > 1 && location.pathname === '/review') throw redirect({to:'/businesses'});
   },
   component: () => <Outlet />,
