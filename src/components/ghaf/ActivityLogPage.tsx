@@ -14,6 +14,7 @@ import { downloadActivityLog } from '@/lib/activity.functions';
 import { ACTIVITY_STRINGS } from '@/lib/activity-i18n';
 import { activityQueryOptions, toFilters, type ActivitySearch } from '@/lib/activity-query';
 import { downloadInsightsCsv } from '@/lib/insights';
+import { INSIGHTS_STRINGS } from '@/lib/insights-i18n';
 import { DESK_STRINGS } from '@/lib/staff-desk-i18n';
 import { cn } from '@/lib/utils';
 
@@ -41,10 +42,12 @@ export function ActivityLogPage({ search }: { search: ActivitySearch }) {
   const download = useServerFn(downloadActivityLog);
   const csv = useMutation({ mutationFn: () => download({ data: toFilters(search) }), onSuccess: r => downloadInsightsCsv(r.csv, 'activity-log.csv') });
 
+  const reversed = Boolean(draft.from && draft.to && draft.from > draft.to);
   const apply = (e: FormEvent) => {
     e.preventDefault();
+    if (reversed) return;
     const clean = Object.fromEntries(Object.entries(draft).filter(([, v]) => v));
-    void navigate({ to: '/staff/activity-log', search: clean });
+    void navigate({ to: '/staff/activity-log', search: clean, replace: true });
   };
   const loc = lang === 'ar' ? 'ar-AE-u-nu-latn' : 'en-GB';
   const timeFmt = new Intl.DateTimeFormat(loc, { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Dubai' });
@@ -60,7 +63,7 @@ export function ActivityLogPage({ search }: { search: ActivitySearch }) {
     <div className="min-h-screen bg-background text-foreground">
       <TopBar />
       <main className="mx-auto max-w-[90rem] space-y-6 px-4 py-6 md:px-6">
-        <BackBar spaced={false} trail={[DESK_STRINGS[lang].tabs.workspace, s.title]} onBack={() => void navigate({ to: '/staff' })} />
+        <BackBar spaced={false} trail={[DESK_STRINGS[lang].tabs.workspace, s.title]} onBack={() => void navigate({ to: '/staff', replace: true })} />
         <h1 className="text-3xl font-extrabold tracking-tight">{s.title}</h1>
         {!data.allowed ? (
           <section role="alert" className="rounded-3xl border border-destructive/40 bg-destructive/10 p-5">
@@ -71,8 +74,9 @@ export function ActivityLogPage({ search }: { search: ActivitySearch }) {
           <>
             <ActivityBody rows={data.rows} lang={lang} fmtTime={fmtTime} dayLabel={dayLabel}
               filters={
-                <form onSubmit={apply} className="grid gap-3 pt-3 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
-                  <div className="space-y-1"><Label htmlFor="al-from">{s.from}</Label><Input id="al-from" type="date" value={draft.from} onChange={e => setDraft({ ...draft, from: e.target.value })} /></div>
+                <form onSubmit={apply} className="grid gap-3 pt-3 sm:grid-cols-2 lg:grid-cols-6 lg:items-start">
+                  <div className="space-y-1"><Label htmlFor="al-from">{s.from}</Label><Input id="al-from" type="date" value={draft.from} aria-invalid={reversed} aria-describedby={reversed ? 'al-date-problem' : undefined} onChange={e => setDraft({ ...draft, from: e.target.value })} />
+                    {reversed && <p id="al-date-problem" role="alert" className="text-[0.8125rem] font-medium text-destructive">{INSIGHTS_STRINGS[lang].badOrder}</p>}</div>
                   <div className="space-y-1"><Label htmlFor="al-to">{s.to}</Label><Input id="al-to" type="date" value={draft.to} onChange={e => setDraft({ ...draft, to: e.target.value })} /></div>
                   <div className="space-y-1"><Label htmlFor="al-user">{s.user}</Label><Input id="al-user" value={draft.user} placeholder="co-01" onChange={e => setDraft({ ...draft, user: e.target.value })} /></div>
                   <div className="space-y-1"><Label htmlFor="al-role">{s.role}</Label>
@@ -83,9 +87,9 @@ export function ActivityLogPage({ search }: { search: ActivitySearch }) {
                     <select id="al-action" className={selectCls} value={draft.action} onChange={e => setDraft({ ...draft, action: e.target.value })}>
                       <option value="">{s.all}</option>{ACTIVITY_ACTIONS.map(a => <option key={a} value={a}>{s.actions[a]}</option>)}
                     </select></div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2 lg:pt-6">
                     <Button type="submit" className="min-h-11 rounded-full">{s.apply}</Button>
-                    <Button type="button" variant="outline" className="min-h-11 rounded-full" onClick={() => { setDraft({ from: '', to: '', user: '', role: '', action: '' }); void navigate({ to: '/staff/activity-log', search: {} }); }}>{s.clear}</Button>
+                    <Button type="button" variant="outline" className="min-h-11 rounded-full" onClick={() => { setDraft({ from: '', to: '', user: '', role: '', action: '' }); void navigate({ to: '/staff/activity-log', search: {}, replace: true }); }}>{s.clear}</Button>
                   </div>
                 </form>
               }

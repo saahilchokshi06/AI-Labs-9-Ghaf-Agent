@@ -28,6 +28,9 @@ export interface TicketDetail {
   inReview: boolean;
 }
 
+const ALL_CHECKS = { right_type: true, readable: true, valid_and_current: true, matches_application: true, language: true };
+const NO_CHECKS = { right_type: false, readable: false, valid_and_current: false, matches_application: false, language: false };
+
 function mapTicket(r: Record<string, unknown>): TicketRow {
   return { ...(r as unknown as TicketRow), checks: normalizeChecks(r['checks']) };
 }
@@ -158,6 +161,11 @@ export const resolveTicket = createServerFn({ method: 'POST' })
     const ticket = mapTicket(raw as unknown as Record<string, unknown>);
     const ok = canResolve(actor, ticket, data.outcome);
     if (!ok.allowed) throw new Error(ok.reason);
+    const passesDocument = Boolean(ticket.document_code) && (data.outcome === 'pass_to_compliance' || data.outcome === 'accept_document');
+    if (passesDocument) {
+      const { count } = await supabaseAdmin.from('document_uploads').select('id', { count: 'exact', head: true }).eq('customer_id', ticket.customer_id).eq('document_code', ticket.document_code!);
+      if (!count) throw new Error('There is no file yet. Ask the customer for it.');
+    }
     const toStatus = OUTCOME_STATUS[data.outcome];
     const now = new Date().toISOString();
     const closing = toStatus === 'closed';
@@ -165,6 +173,8 @@ export const resolveTicket = createServerFn({ method: 'POST' })
     const { data: upd, error } = await supabaseAdmin.from('tickets').update({
       status: toStatus, updated_at: now,
       ...(closing ? { decided_by: actor.id, decided_at: now } : {}),
+      // Passing a document on means the officer did all five checks; a new file or a return starts them again.
+      ...(passesDocument ? { checks: ALL_CHECKS } : data.outcome === 'ask_new_file' || data.outcome === 'return_to_officer' ? { checks: NO_CHECKS } : {}),
     }).eq('id', ticket.id).eq('status', ticket.status).select('id').maybeSingle();
     if (error || !upd) throw new Error('This ticket changed. Please reload it.');
     const message = asksCustomer(data.outcome) ? (data.message ?? '').trim() : null;

@@ -1,3 +1,4 @@
+import { dubaiDateTime, dubaiToday } from "@/lib/review-dates";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { CalendarPlus, Eye, KeyRound, ShieldCheck } from "lucide-react";
@@ -8,20 +9,21 @@ import { Input } from "@/components/ui/input";
 import { recordReminderIfAllowed } from "@/lib/customer-extras.functions";
 import { buildIcsContent, expiryChipTone, renewByDate } from "@/lib/reminders";
 import { getVaultData, getVaultDocumentPreview, logVaultDownload, requestVaultOtp, verifyVaultOtp, type VaultAccessEntry, type VaultDocument } from "@/lib/vault.functions";
+import { DEMO_VAULT_PIN } from "@/lib/vault-pin";
 import { DOCUMENTS_STRINGS, docName } from "@/lib/documents-i18n";
 import { DocumentPreviewDialog, type PreviewSource } from "./DocumentPreviewDialog";
 import { cn } from "@/lib/utils";
 import { useAppState } from "./app-state";
-import { SourcesToggle } from "./SourcesToggle";
 
 export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
   const { t, lang, customerId } = useAppState();
   const v = t.vault;
-  const [emailInput, setEmailInput] = useState("");
+  const codeLength = DEMO_VAULT_PIN?.length ?? 6;
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [previewCode, setPreviewCode] = useState<string | null>(null);
   const [codeInput, setCodeInput] = useState("");
   const [unlocked, setUnlocked] = useState(false);
+  const [spent, setSpent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [docs, setDocs] = useState<VaultDocument[]>([]);
@@ -45,7 +47,7 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
       setAccessLog((log) => [res.logged, ...log]);
       setPreview((p) => p && p.doc.document_code === doc.document_code ? { doc, source: res.kind === "file"
         ? { status: "file", url: res.url, mimeType: res.mimeType, fileName: res.fileName }
-        : { status: "sample", code: doc.document_code, docName: nameOf(doc), customerId, validUntil: doc.held_expiry_date } } : p);
+        : { status: "sample", code: doc.document_code, docName: nameOf(doc), customerId, validUntil: doc.held_expiry_date, business: res.business, person: res.person, issued: res.issued } } : p);
     } catch {
       setPreview((p) => p && p.doc.document_code === doc.document_code ? { doc, source: { status: "error" } } : p);
     }
@@ -58,7 +60,7 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
   const logLabel = (method: string) => {
     const [kind, code] = method.split(":");
     const name = code ? docName(code, docs.find((x) => x.document_code === code)?.document_type ?? null, lang) : "";
-    return kind === "view" ? v.logViewed(name) : kind === "download" ? v.logDownloaded(name) : kind === "email_otp" ? v.logOpened : method;
+    return kind === "view" ? v.logViewed(name) : kind === "download" ? v.logDownloaded(name) : kind === "email_otp" ? v.logOpened : kind === "demo_pin" ? v.logDemoPin : method;
   };
 
   useEffect(() => {
@@ -66,6 +68,7 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
     setChallengeId(null);
     setPreviewCode(null);
     setCodeInput("");
+    setSpent(false);
     setDocs([]);
     setAccessLog([]);
     setExpiringAlert(null);
@@ -73,8 +76,7 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
     setError("");
   }, [customerId]);
 
-  const onRequestCode = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const onRequestCode = async () => {
     if (!customerId) return;
     setBusy(true);
     setError("");
@@ -82,6 +84,8 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
       const res = await reqOtp({ data: { customerId: customerId } });
       setChallengeId(res.challengeId);
       setPreviewCode(res.previewCode);
+      setCodeInput("");
+      setSpent(false);
     } catch {
       setError(t.loadError);
     } finally {
@@ -91,17 +95,27 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
 
   const onVerify = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!challengeId || !customerId) return;
+    if (!customerId || (!challengeId && !DEMO_VAULT_PIN)) return;
     setBusy(true);
     setError("");
     try {
-      await verOtp({ data: { customerId: customerId, challengeId, code: codeInput.trim() } });
-      const data = await loadVault({ data: { customerId: customerId, challengeId } });
+      // The demo PIN needs no request step, so its challenge starts with the first try.
+      const id = challengeId ?? (await reqOtp({ data: { customerId } })).challengeId;
+      setChallengeId(id);
+      const verdict = await verOtp({ data: { customerId: customerId, challengeId: id, code: codeInput.trim() } });
+      if (verdict.status !== "open") {
+        setCodeInput("");
+        if (verdict.status === "wrong") { setError(v.wrongCode(verdict.triesLeft)); return; }
+        setChallengeId(null); setPreviewCode(null); setSpent(true);
+        setError(verdict.status === "locked" ? v.codeLocked : v.codeExpired);
+        return;
+      }
+      const data = await loadVault({ data: { customerId: customerId, challengeId: id } });
       setDocs(data.documents);
       setAccessLog(data.accessLog);
       setUnlocked(true);
 
-      const today = new Date();
+      const today = parseISO(dubaiToday());
       const soon = data.documents.find((d) => {
         if (!d.held_expiry_date) return false;
         const days = differenceInCalendarDays(parseISO(d.held_expiry_date), today);
@@ -119,8 +133,8 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
           },
         }).catch(() => {});
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t.loadError);
+    } catch {
+      setError(t.loadError);
     } finally {
       setBusy(false);
     }
@@ -151,41 +165,32 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
         <section className="space-y-4 rounded-3xl border border-border bg-card p-6">
           <div className="flex items-center gap-2 font-bold text-lg">
             <KeyRound className="h-5 w-5 text-primary" />
-            <h2>{v.gateTitle}</h2>
+            <h2>{DEMO_VAULT_PIN ? v.demoTitle : v.gateTitle}</h2>
           </div>
-          <p className="text-sm text-muted-foreground">{v.gateBody}</p>
-          <form onSubmit={onRequestCode} className="flex flex-wrap gap-2">
-            <Input
-              type="email"
-              value={emailInput}
-              onChange={(e) => setEmailInput(e.target.value)}
-              placeholder={v.emailPlaceholder}
-              aria-label={v.emailPlaceholder}
-              className="min-h-11 min-w-[14rem] flex-1 rounded-full"
-              required
-            />
-            <Button type="submit" disabled={busy} className="min-h-11 rounded-full bg-gold text-gold-foreground hover:bg-gold/90 font-semibold">
-              {v.sendCode}
+          <p className="text-sm text-muted-foreground">{DEMO_VAULT_PIN ? v.demoBody : v.gateBody}</p>
+          {(spent || (!DEMO_VAULT_PIN && !previewCode)) ? (
+            <Button type="button" disabled={busy} onClick={() => void onRequestCode()} className="min-h-11 rounded-full bg-gold text-gold-foreground hover:bg-gold/90 font-semibold">
+              {spent ? v.newCode : v.sendCode}
             </Button>
-          </form>
-
-          {previewCode && (
-            <form onSubmit={onVerify} className="space-y-3 border-t border-border pt-4">
+          ) : (
+            <form onSubmit={onVerify} className="space-y-3">
               <p role="status" className="rounded-2xl border border-warning/50 bg-warning/15 px-4 py-3 text-sm font-medium">
-                {v.previewCodeNote(previewCode)}
+                {DEMO_VAULT_PIN ? v.demoPin(DEMO_VAULT_PIN) : v.previewCodeNote(previewCode ?? "")}
               </p>
               <label className="block space-y-1.5 text-[0.8125rem] font-medium">
-                <span>{v.codeLabel}</span>
+                <span>{DEMO_VAULT_PIN ? v.pinLabel : v.codeLabel}</span>
                 <Input
                   inputMode="numeric"
-                  maxLength={6}
+                  autoComplete="one-time-code"
+                  dir="ltr"
+                  maxLength={codeLength}
                   value={codeInput}
                   onChange={(e) => setCodeInput(e.target.value)}
                   className="min-h-11 max-w-[14rem] rounded-full text-center tracking-widest"
                   required
                 />
               </label>
-              <Button type="submit" disabled={busy || codeInput.trim().length !== 6} className="min-h-11 rounded-full">
+              <Button type="submit" disabled={busy || codeInput.trim().length !== codeLength} className="min-h-11 rounded-full">
                 <ShieldCheck className="h-4 w-4" />{v.verifyBtn}
               </Button>
             </form>
@@ -198,7 +203,7 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
             <ul className="divide-y divide-border">
               {docs.map((d) => {
                 const exp = d.held_expiry_date;
-                const days = exp ? differenceInCalendarDays(parseISO(exp), new Date()) : null;
+                const days = exp ? differenceInCalendarDays(parseISO(exp), parseISO(dubaiToday())) : null;
                 const tone = days !== null ? expiryChipTone(days, d.document_code) : "green";
                 const rDate = exp ? renewByDate(exp, d.document_code) : null;
                 return (
@@ -237,7 +242,6 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
                 );
               })}
             </ul>
-            <SourcesToggle sources={[v.source]} />
           </section>
 
           <section className="rounded-3xl border border-border bg-card p-6 space-y-3">
@@ -249,7 +253,7 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
                 {accessLog.map((entry) => (
                   <li key={entry.id} className="flex flex-wrap justify-between gap-2 py-2">
                     <span>{logLabel(entry.auth_method)}</span>
-                    <span className="text-muted-foreground">{entry.viewed_at.slice(0, 16).replace("T", " ")}</span>
+                    <span className="text-muted-foreground">{dubaiDateTime(entry.viewed_at)}</span>
                   </li>
                 ))}
               </ul>

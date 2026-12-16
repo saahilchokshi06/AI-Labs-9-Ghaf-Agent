@@ -17,7 +17,6 @@ export function ExtraRequestInfo({ request }: { request: ExtraRequest | undefine
       <p className="text-sm text-muted-foreground">
         {lang === "ar" ? request.reasonAr : request.reasonEn}
       </p>
-      <p className="text-[0.8125rem] text-muted-foreground">Doc07 s7</p>
     </div>
   );
 }

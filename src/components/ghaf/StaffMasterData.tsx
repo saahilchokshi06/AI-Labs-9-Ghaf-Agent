@@ -251,7 +251,7 @@ function Team() {
     onError: (e) => setErr(e instanceof Error ? e.message : String(e)),
   });
   const close = () => { setOpen(false); setMade(null); setCopied(false); setErr(''); };
-  const dateFmt = (iso: string) => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-AE-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
+  const dateFmt = (iso: string) => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-AE-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Dubai' }).format(new Date(iso));
   return (
     <section className="space-y-4 rounded-3xl border border-border bg-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">

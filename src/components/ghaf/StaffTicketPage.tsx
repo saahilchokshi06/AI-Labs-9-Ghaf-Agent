@@ -1,3 +1,5 @@
+import { ruleText } from '@/lib/rule-text';
+import { dubaiDateTime } from '@/lib/review-dates';
 import { StaffAskAI } from './StaffAskAI';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -7,7 +9,9 @@ import { useServerFn } from '@tanstack/react-start';
 import { Check, HelpCircle, Minus, Plus, X } from 'lucide-react';
 import { TopBar } from '@/components/ghaf/TopBar';
 import { useAppState } from '@/components/ghaf/app-state';
-import { StatusPill, TypeIcon, WaitingChip } from '@/components/ghaf/StaffTicketList';
+import { closedAt, ownerLabel, shortDay, StatusPill, TypeIcon, WaitingChip } from '@/components/ghaf/StaffTicketList';
+import { TicketCallCard } from '@/components/ghaf/TicketCallCard';
+import { isCustomerReview, ticketFlow, ticketGuide } from '@/lib/ticket-guide';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
@@ -25,6 +29,52 @@ import { TICKET_STRINGS, type TicketStrings } from '@/lib/ticket-i18n';
 import { cn } from '@/lib/utils';
 import { NOTES_STRINGS } from '@/lib/staff-notes-i18n';
 import { StaffNotes, useStaffNotes } from './StaffNotes';
+
+const CHECK_KEYS = ['rightType', 'readable', 'valid', 'matches', 'language'] as const;
+const OFFICER_KEY = { rightType: 'right_type', readable: 'readable', valid: 'valid_and_current', matches: 'matches_application', language: 'language' } as const;
+/** The five checks: what the officer confirmed first, otherwise what the upload check found. */
+function checkMarks(d: TicketDetail): Record<(typeof CHECK_KEYS)[number], PreMark> | null {
+  const pc = d.precheck;
+  if (!pc) return null;
+  return Object.fromEntries(CHECK_KEYS.map((key) => [key, d.ticket.checks[OFFICER_KEY[key]] ? 'pass' : pc[key]])) as Record<(typeof CHECK_KEYS)[number], PreMark>;
+}
+const officerChecked = (d: TicketDetail) => CHECK_KEYS.every((key) => d.ticket.checks[OFFICER_KEY[key]]);
+
+/** A row of numbered steps, with the ones behind it filled in. */
+function Steps({ labels, step, label }: { labels: string[]; step: number; label: string }) {
+  return (
+    <ol className="flex items-start pt-1" aria-label={label}>
+      {labels.map((p, i) => (
+        <li key={p} aria-current={i === step ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center">
+          <div className="flex w-full items-center">
+            <span className={cn('h-0.5 flex-1', i === 0 ? 'bg-transparent' : i <= step ? 'bg-primary' : 'bg-border')} />
+            <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full text-[0.75rem] font-bold',
+              i < step ? 'bg-primary text-primary-foreground' : i === step ? 'bg-lime text-foreground ring-2 ring-primary' : 'border border-border bg-background text-muted-foreground')}>
+              {i < step ? <Check className="h-3.5 w-3.5" /> : i + 1}
+            </span>
+            <span className={cn('h-0.5 flex-1', i === labels.length - 1 ? 'bg-transparent' : i < step ? 'bg-primary' : 'bg-border')} />
+          </div>
+          <span className={cn('px-0.5 text-[0.75rem]', i === step ? 'font-semibold text-primary' : 'text-muted-foreground')}>{p}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** What is pending, the next step and who acts now. */
+function GuidePanel({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lang: 'en' | 'ar' }) {
+  const g = ticketGuide(d.ticket, d.uploads.length > 0);
+  const [pending, next] = t.guide.text[g.key] as [string, string];
+  const closed = closedAt(d.ticket);
+  const item = (label: string, value: string | undefined) => <div className="min-w-0"><dt className="text-[0.75rem] font-semibold text-muted-foreground">{label}</dt><dd className="mt-0.5 text-sm">{value}</dd></div>;
+  return (
+    <dl className={cn('grid gap-x-6 gap-y-3 rounded-2xl p-4 md:grid-cols-3', closed ? 'bg-muted/50' : 'bg-tint')} data-testid="ticket-guide">
+      {item(t.guide.pending, closed ? t.guide.closedOn(shortDay(closed, lang), d.ticket.decided_by) : pending)}
+      {item(t.guide.next, next)}
+      {item(t.guide.decides, g.key === 'callConfirmed' && d.ticket.assigned_to ? d.ticket.assigned_to : t.guide.who[g.who])}
+    </dl>
+  );
+}
 
 const ticketKey = (code: string) => ['ticket_detail', code] as const;
 
@@ -91,7 +141,7 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
   const [tab, setTab] = useState<PageTab>('overview');
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [aiDraft, setAiDraft] = useState('');
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
   const refresh = () => { void qc.invalidateQueries({ queryKey: ticketKey(ticketCode) }); void qc.invalidateQueries({ queryKey: ['staff_data'] }); };
 
   const notesCount = useStaffNotes(q.data?.ticket.customer_id ?? '').data?.length ?? 0;
@@ -112,13 +162,19 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
   const canTake = canPerformAction(actor, tk, 'take').allowed && !tk.assigned_to;
   const options = outcomesFor(actor, tk);
   const hasFile = d.uploads.length > 0;
-  const pc = d.precheck;
-  const checkKeys = ['rightType', 'readable', 'valid', 'matches', 'language'] as const;
-  const passCount = pc ? checkKeys.filter((key) => pc[key] === 'pass').length : null;
+  const marks = checkMarks(d);
+  const passCount = marks ? CHECK_KEYS.filter((key) => marks[key] === 'pass').length : null;
+  const openCount = marks ? CHECK_KEYS.filter((key) => marks[key] === 'unknown').length : 0;
+  const isCall = tk.ticket_type === 'callback';
+  const label = (o: Outcome) => (isCustomerReview(tk) ? t.customerOutcomes[o] : undefined) ?? t.outcomes[o];
+  const flow = ticketFlow(tk);
   const docLabel = tk.document_code ? `${tk.document_code} · ${docName(tk.document_code, d.slots.find((sl) => sl.documentCode === tk.document_code)?.documentType ?? null, lang)}` : s.types[tk.ticket_type];
   const role = assigneeRoleFor(tk);
   const assignOptions = staff.filter((m) => m.role === role);
   const decider = tk.ticket_type === 'exception' || tk.status === 'awaiting_senior' ? k.decideSCO : k.decideCO;
+
+  const isBlocked = (o: Outcome) => Boolean(tk.document_code) && !hasFile && (o === 'pass_to_compliance' || o === 'accept_document');
+  const blockedAny = options.some(isBlocked);
 
   const attr = (label: string, value: React.ReactNode) => (
     <div className="min-w-0"><dt className="text-[0.75rem] text-muted-foreground">{label}</dt><dd className="mt-0.5 truncate text-sm font-semibold">{value}</dd></div>
@@ -143,14 +199,14 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
             {passCount !== null && (
               <div className="rounded-2xl border border-border px-4 py-2 text-end">
                 <p className="text-[0.75rem] text-muted-foreground">{k.checkResult}</p>
-                <p className={cn('text-xl font-extrabold tabular-nums', passCount === 5 ? 'text-success' : 'text-warning-foreground dark:text-warning')}>{k.passOf(passCount)}</p>
+                <p className={cn('text-xl font-extrabold tabular-nums', passCount === 5 ? 'text-success' : openCount && passCount + openCount === 5 ? 'text-foreground' : 'text-warning-foreground dark:text-warning')}>{openCount && passCount + openCount === 5 ? t.passPartly(passCount, openCount) : k.passOf(passCount)}</p>
               </div>
             )}
           </div>
           <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
             {attr(s.cols.type, <span className="inline-flex items-center gap-1"><TypeIcon type={tk.ticket_type} label={s.types[tk.ticket_type]} />{s.types[tk.ticket_type]}</span>)}
-            {attr(t.waiting, <WaitingChip fromIso={tk.registered_at} lang={lang} />)}
-            {attr(t.registered, tk.registered_at.slice(0, 10))}
+            {attr(t.waiting, <WaitingChip fromIso={tk.registered_at} lang={lang} closedAt={closedAt(tk)} />)}
+            {attr(t.registered, dubaiDateTime(tk.registered_at).slice(0, 10))}
             {attr(t.language, t.langName[d.profile?.preferredLanguage ?? 'en'])}
             <div className="col-span-2 min-w-0">
               <dt className="text-[0.75rem] text-muted-foreground"><label htmlFor="assign-ticket">{DESK_STRINGS[lang].tk.assigned}</label></dt>
@@ -160,38 +216,24 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
                     onChange={(e) => { if (e.target.value) assign.mutate({ ticketId: tk.id, assignee: e.target.value }); }}
                     className="min-h-10 w-full max-w-[14rem] rounded-full border border-border bg-background px-3 text-sm">
                     {!tk.assigned_to && <option value="">{DESK_STRINGS[lang].tk.nobody}</option>}
-                    {tk.assigned_to && !assignOptions.some((m) => m.id === tk.assigned_to) && <option value={tk.assigned_to}>{tk.assigned_to}</option>}
-                    {assignOptions.map((m) => <option key={m.id} value={m.id}>{m.id} · {s.roles[m.role]}</option>)}
+                    {tk.assigned_to && !assignOptions.some((m) => m.id === tk.assigned_to) && <option value={tk.assigned_to}>{ownerLabel(tk, actor.id, lang)}</option>}
+                    {assignOptions.map((m) => <option key={m.id} value={m.id}>{m.id === actor.id ? DESK_STRINGS[lang].tk.you(m.id) : m.id} · {s.roles[m.role]}</option>)}
                   </select>
-                ) : <span className="text-sm font-semibold">{tk.assigned_to ?? '—'}</span>}
+                ) : <span className="text-sm font-semibold">{ownerLabel(tk, actor.id, lang)}</span>}
               </dd>
             </div>
           </dl>
-          {/* Process flow */}
-          <ol className="flex items-start overflow-x-auto pt-1" aria-label={k.where}>
-            {t.progress.map((p, i) => (
-              <li key={p} aria-current={i === d.step ? 'step' : undefined} className="flex min-w-[7rem] flex-1 flex-col items-center gap-1.5 text-center">
-                <div className="flex w-full items-center">
-                  <span className={cn('h-0.5 flex-1', i === 0 ? 'bg-transparent' : i <= d.step ? 'bg-primary' : 'bg-border')} />
-                  <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full text-[0.75rem] font-bold',
-                    i < d.step ? 'bg-primary text-primary-foreground' : i === d.step ? 'bg-lime text-foreground ring-2 ring-primary' : 'border border-border bg-background text-muted-foreground')}>
-                    {i < d.step ? <Check className="h-3.5 w-3.5" /> : i + 1}
-                  </span>
-                  <span className={cn('h-0.5 flex-1', i === t.progress.length - 1 ? 'bg-transparent' : i < d.step ? 'bg-primary' : 'bg-border')} />
-                </div>
-                <span className={cn('px-1 text-[0.75rem]', i === d.step ? 'font-semibold text-primary' : 'text-muted-foreground')}>{p}</span>
-              </li>
-            ))}
-          </ol>
+          <Steps labels={flow.steps.map((key) => t.flow[key])} step={flow.step} label={k.where} />
+          <GuidePanel d={d} t={t} lang={lang} />
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          {sent && <p role="status" className="text-sm font-semibold text-success">{t.sent}</p>}
+          {sent && <p role="status" className="text-sm font-semibold text-success">{sent}</p>}
         </header>
 
         {/* Anchor tabs */}
         <nav className="sticky top-0 z-10 flex gap-1 overflow-x-auto overflow-y-hidden rounded-b-3xl border border-t-0 border-border bg-card px-3" role="tablist" aria-label={tk.ticket_code}>
-          {(['overview', 'document', 'customer', 'notes', 'history'] as const).map((key) => (
+          {(['overview', 'document', 'customer', 'notes', 'history'] as const).filter((key) => key !== 'document' || tk.document_code).map((key) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} data-testid={`tab-${key}`}
-              className={cn('-mb-px min-h-12 whitespace-nowrap border-b-2 px-4 text-sm font-semibold', tab === key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}>
+              className={cn('-mb-px min-h-12 shrink-0 whitespace-nowrap border-b-2 px-4 text-sm font-semibold', tab === key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}>
               {key === 'history' ? `${k.history} (${d.history.length})` : key === 'notes' ? NOTES_STRINGS[lang].tab(notesCount) : k[key]}
             </button>
           ))}
@@ -201,41 +243,40 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
           {tab === 'overview' && (
             <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
               <div className="min-w-0 space-y-5">
-                {tk.document_code ? <CheckSummary d={d} t={t} /> : <ExceptionFacts d={d} t={t} />}
+                {tk.document_code ? <CheckSummary d={d} t={t} lang={lang} /> : isCall ? <TicketCallCard d={d} actor={actor} lang={lang} onChanged={(m) => { setSent(m); refresh(); void qc.invalidateQueries({ queryKey: ['call_calendar'] }); }} /> : <ExceptionFacts d={d} t={t} />}
                 <StaffAskAI key={tk.id} lang={lang} customerId={tk.customer_id} draftLang={d.profile?.preferredLanguage ?? 'en'} onUse={options.some(asksCustomer) ? setAiDraft : null} />
               </div>
               <ChecklistCard d={d} t={t} lang={lang} />
             </div>
           )}
-          {tab === 'document' && (tk.document_code ? <DocumentReview d={d} t={t} lang={lang} /> : <ExceptionFacts d={d} t={t} />)}
+          {tab === 'document' && <DocumentReview d={d} t={t} lang={lang} />}
           {tab === 'customer' && <CustomerTab d={d} t={t} lang={lang} />}
           {tab === 'notes' && <StaffNotes key={tk.id} customerId={tk.customer_id} tickets={[]} current={{ id: tk.id, code: tk.ticket_code }} lang={lang} onSaved={refresh} />}
           {tab === 'history' && <HistoryCard d={d} t={t} s={s} />}
         </div>
       </div>
 
-      {/* Footer action bar */}
-      <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur" aria-label={k.actionsLabel}>
+      {/* Footer action bar. A call has its actions on its own card. */}
+      {!isCall && <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur" aria-label={k.actionsLabel}>
         <div className="mx-auto max-w-[90rem] px-4 py-2.5 md:flex md:flex-wrap md:items-center md:gap-2 md:px-6 md:py-3">
-          <span className="block truncate text-[0.75rem] text-muted-foreground md:me-auto md:text-[0.8125rem]">{options.length || canTake ? decider : k.nothingToDo}</span>
+          <span className="block truncate text-[0.75rem] text-muted-foreground md:me-auto md:text-[0.8125rem]">{blockedAny ? t.needsFile : options.length || canTake ? decider : k.nothingToDo}</span>
           {/* On a phone the buttons sit in one row that scrolls sideways, so the bar stays short. */}
           <div className="mt-1.5 flex gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&>*]:shrink-0 md:mt-0 md:flex-wrap md:overflow-visible">
           {canRelease(actor, tk) && <Button type="button" variant="ghost" disabled={release.isPending} onClick={() => release.mutate(tk.id)} className="min-h-11 rounded-full">{t.release}</Button>}
           {canTake && <Button type="button" disabled={take.isPending} onClick={() => take.mutate(tk.id)} className="min-h-11 rounded-full bg-gold font-semibold text-gold-foreground hover:bg-gold/90">{t.take}</Button>}
           {[...options].sort((a, b) => Number(PRIMARY.includes(a)) - Number(PRIMARY.includes(b))).map((o) => {
-            const blocked = !hasFile && (o === 'pass_to_compliance' || o === 'accept_document');
             return (
-              <Button key={o} type="button" disabled={blocked} variant={PRIMARY.includes(o) ? 'default' : 'outline'} data-testid={`outcome-${o}`}
-                onClick={() => { setOutcome(o); setSent(false); }} className="min-h-11 rounded-full">{t.outcomes[o]}</Button>
+              <Button key={o} type="button" disabled={isBlocked(o)} variant={PRIMARY.includes(o) ? 'default' : 'outline'} data-testid={`outcome-${o}`}
+                onClick={() => { setOutcome(o); setSent(null); }} className="min-h-11 rounded-full">{label(o)}</Button>
             );
           })}
           </div>
         </div>
-      </footer>
+      </footer>}
 
       {outcome && (
-        <ResolutionDialog key={`${tk.id}:${outcome}`} d={d} t={t} outcome={outcome} aiDraft={aiDraft} onClose={() => setOutcome(null)}
-          onDone={() => { setOutcome(null); setSent(true); refresh(); }} />
+        <ResolutionDialog key={`${tk.id}:${outcome}`} d={d} t={t} title={label(outcome)} outcome={outcome} aiDraft={aiDraft} onClose={() => setOutcome(null)}
+          onDone={() => { setOutcome(null); setSent(asksCustomer(outcome) ? t.sent : t.callSaved); refresh(); }} />
       )}
     </Shell>
   );
@@ -252,7 +293,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 function TicketBack({ trail }: { trail: string[] }) {
   const navigate = useNavigate();
-  return <BackBar spaced={false} trail={trail} onBack={() => void navigate({ to: '/staff', search: { tab: 'tickets' } })} />;
+  return <BackBar spaced={false} trail={trail} onBack={() => void navigate({ to: '/staff', search: { tab: 'tickets' }, replace: true })} />;
 }
 
 function DocumentReview({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lang: 'en' | 'ar' }) {
@@ -263,25 +304,14 @@ function DocumentReview({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lan
   const [showVersions, setShowVersions] = useState(false);
   useEffect(() => setSelected(null), [tk.id]);
   const current = d.uploads.find((u) => u.id === selected) ?? latest;
-
-  if (!tk.document_code) {
-    return (
-      <section className="space-y-3 rounded-3xl border border-border bg-card p-5">
-        <h2 className="text-lg font-bold">{t.exceptionTitle}</h2>
-        <dl className="space-y-2 text-sm">
-          {d.exception?.words && <div><dt className="text-[0.8125rem] text-muted-foreground">{t.exceptionWords}</dt><dd>{d.exception.words}</dd></div>}
-          {d.exception?.checked && <div><dt className="text-[0.8125rem] text-muted-foreground">{t.exceptionChecked}</dt><dd>{d.exception.checked}</dd></div>}
-          <div><dt className="text-[0.8125rem] text-muted-foreground">{t.exceptionReason}</dt><dd>{d.exception?.detail ?? '—'}</dd></div>
-        </dl>
-      </section>
-    );
-  }
+  if (!tk.document_code) return null;
 
   const pc = d.precheck;
+  const marks = checkMarks(d);
   const flags: string[] = [];
   if (tk.possible_alteration) flags.push(t.flagAlteration);
   if (pc && !pc.onChecklist) flags.push(t.flagNotRequired);
-  if (pc?.ruleFailed) flags.push(t.flagRuleFailed(pc.ruleFailed));
+  if (pc?.ruleFailed) flags.push(t.flagRuleFailed(t.ruleNames[pc.ruleFailed] ?? pc.ruleFailed));
 
   return (
     <section className="space-y-4 rounded-3xl border border-border bg-card p-5">
@@ -293,14 +323,14 @@ function DocumentReview({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lan
       {current ? (
         <>
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-            <p className="truncate text-sm font-semibold" title={current.fileName}>{current.fileName} <span className="font-normal text-muted-foreground">· {current.uploadedAt.slice(0, 16).replace('T', ' ')}</span></p>
+            <p className="truncate text-sm font-semibold" title={current.fileName}>{current.fileName} <span className="font-normal text-muted-foreground">· {dubaiDateTime(current.uploadedAt)}</span></p>
             {d.uploads.length > 1 && <Button type="button" variant="ghost" className="min-h-9 rounded-full text-[0.8125rem]" onClick={() => setShowVersions((v) => !v)}>{showVersions ? t.hideVersions : t.versions(d.uploads.length)}</Button>}
           </div>
           {showVersions && (
             <ul className="divide-y divide-border rounded-2xl border border-border text-sm">
               {d.uploads.map((u) => (
                 <li key={u.id}><button type="button" onClick={() => setSelected(u.id)} className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto] gap-2 px-3 py-2 text-start hover:bg-tint/60', current.id === u.id && 'bg-tint')}>
-                  <span className="truncate">{u.fileName} · {u.uploadedAt.slice(0, 16).replace('T', ' ')}</span>
+                  <span className="truncate">{u.fileName} · {dubaiDateTime(u.uploadedAt)}</span>
                   <span className="text-[0.8125rem] text-muted-foreground">{u.isLatest ? t.latest : t.earlier}</span>
                 </button></li>
               ))}
@@ -310,21 +340,21 @@ function DocumentReview({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lan
         </>
       ) : <p className="text-sm text-muted-foreground">{t.noFile}</p>}
 
-      {pc && current && (
+      {pc && marks && current && (
         <div className="space-y-3 rounded-2xl border border-dashed border-border bg-muted/30 p-4" data-testid="precheck">
           <div>
             <h3 className="font-bold">{t.precheckTitle}</h3>
             <p className="text-[0.8125rem] text-muted-foreground">{t.precheckNote}</p>
           </div>
           <ul className="space-y-2 text-sm">
-            {(['rightType', 'readable', 'valid', 'matches', 'language'] as const).map((k) => (
+            {CHECK_KEYS.map((k) => (
               <li key={k} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2">
-                <Mark m={pc[k]} t={t} />
+                <Mark m={marks[k]} t={t} />
                 <div className="min-w-0">
-                  <p>{t.checks[k]}{pc[k] === 'unknown' && <span className="text-muted-foreground"> · {t.personChecks}</span>}</p>
+                  <p>{t.checks[k]}{marks[k] === 'unknown' && <span className="text-muted-foreground"> · {t.personChecks}</span>}</p>
                   {k === 'valid' && (
                     <p className="text-[0.8125rem] text-muted-foreground">
-                      {pc.rule && t.rule(pc.rule.valid_rule, pc.rule.issued_within)}{pc.cutoffDate && <> {t.cutoff(pc.cutoffDate)}</>}
+                      {pc.rule && t.rule(ruleText(pc.rule.valid_rule, lang) || null, ruleText(pc.rule.issued_within, lang) || null)}{pc.cutoffDate && <> {t.cutoff(pc.cutoffDate)}</>}
                     </p>
                   )}
                 </div>
@@ -342,7 +372,7 @@ function DocumentReview({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lan
 function ExceptionFacts({ d, t }: { d: TicketDetail; t: TicketStrings }) {
   return (
     <section className="space-y-3 rounded-3xl border border-border bg-card p-5">
-      <h2 className="text-lg font-bold">{t.exceptionTitle}</h2>
+      <h2 className="text-lg font-bold">{isCustomerReview(d.ticket) ? t.customerTitle : t.exceptionTitle}</h2>
       <dl className="space-y-2 text-sm">
         {d.exception?.words && <div><dt className="text-[0.8125rem] text-muted-foreground">{t.exceptionWords}</dt><dd>{d.exception.words}</dd></div>}
         {d.exception?.checked && <div><dt className="text-[0.8125rem] text-muted-foreground">{t.exceptionChecked}</dt><dd>{d.exception.checked}</dd></div>}
@@ -353,33 +383,35 @@ function ExceptionFacts({ d, t }: { d: TicketDetail; t: TicketStrings }) {
 }
 
 /** The five checks at a glance (Doc07 s3). A person decides; this is only what the upload check found. */
-function CheckSummary({ d, t }: { d: TicketDetail; t: TicketStrings }) {
+function CheckSummary({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lang: "en" | "ar" }) {
   const pc = d.precheck;
+  const marks = checkMarks(d);
   const tk = d.ticket;
-  if (!pc) return <section className="rounded-3xl border border-border bg-card p-5 text-sm text-muted-foreground">{t.noFile}</section>;
+  if (!pc || !marks) return <section className="rounded-3xl border border-border bg-card p-5 text-sm text-muted-foreground">{t.noFile}</section>;
   const flags: string[] = [];
   if (tk.possible_alteration) flags.push(t.flagAlteration);
   if (!pc.onChecklist) flags.push(t.flagNotRequired);
-  if (pc.ruleFailed) flags.push(t.flagRuleFailed(pc.ruleFailed));
+  if (pc.ruleFailed) flags.push(t.flagRuleFailed(t.ruleNames[pc.ruleFailed] ?? pc.ruleFailed));
   return (
     <section className="space-y-3 rounded-3xl border border-border bg-card p-5" data-testid="precheck-summary">
       <div><h2 className="text-lg font-bold">{t.precheckTitle}</h2><p className="text-[0.8125rem] text-muted-foreground">{t.precheckNote}</p></div>
       <ul className="grid gap-2 sm:grid-cols-5">
-        {(['rightType', 'readable', 'valid', 'matches', 'language'] as const).map((key) => (
+        {CHECK_KEYS.map((key) => (
           <li key={key} className={cn('flex items-center gap-2 rounded-2xl border px-3 py-2.5 text-[0.8125rem] font-medium',
-            pc[key] === 'pass' ? 'border-success/40 bg-success/10' : pc[key] === 'fail' ? 'border-destructive/40 bg-destructive/10' : 'border-border bg-muted/40')}>
-            <Mark m={pc[key]} t={t} /><span className="min-w-0">{t.checks[key]}</span>
+            marks[key] === 'pass' ? 'border-success/40 bg-success/10' : marks[key] === 'fail' ? 'border-destructive/40 bg-destructive/10' : 'border-border bg-muted/40')}>
+            <Mark m={marks[key]} t={t} /><span className="min-w-0">{t.checks[key]}</span>
           </li>
         ))}
       </ul>
-      {pc.rule && <p className="text-[0.8125rem] text-muted-foreground">{t.rule(pc.rule.valid_rule, pc.rule.issued_within)}{pc.cutoffDate && <> {t.cutoff(pc.cutoffDate)}</>}</p>}
+      {officerChecked(d) && tk.taken_by && <p className="text-sm font-semibold text-success">{t.checkedBy(tk.taken_by)}</p>}
+      {pc.rule && <p className="text-[0.8125rem] text-muted-foreground">{t.rule(ruleText(pc.rule.valid_rule, lang) || null, ruleText(pc.rule.issued_within, lang) || null)}{pc.cutoffDate && <> {t.cutoff(pc.cutoffDate)}</>}</p>}
       <p className={cn('rounded-xl px-3 py-2 text-[0.8125rem]', flags.length ? 'bg-warning/15' : 'bg-muted/40')}><span className="font-semibold">{t.flags}: </span>{flags.length ? flags.join(' · ') : t.noFlags}</p>
       <p className="text-[0.75rem] text-muted-foreground">{t.source}</p>
     </section>
   );
 }
 
-function ResolutionDialog({ d, t, outcome, aiDraft, onClose, onDone }: { d: TicketDetail; t: TicketStrings; outcome: Outcome; aiDraft: string; onClose: () => void; onDone: () => void }) {
+function ResolutionDialog({ d, t, title, outcome, aiDraft, onClose, onDone }: { d: TicketDetail; t: TicketStrings; title: string; outcome: Outcome; aiDraft: string; onClose: () => void; onDone: () => void }) {
   const tk = d.ticket;
   const { lang } = useAppState();
   const custLang = d.profile?.preferredLanguage ?? 'en';
@@ -406,7 +438,7 @@ function ResolutionDialog({ d, t, outcome, aiDraft, onClose, onDone }: { d: Tick
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl" data-testid="resolution-dialog">
         <DialogHeader>
           <p className="text-[0.75rem] font-semibold uppercase tracking-wide text-muted-foreground">{tk.ticket_code} · {t.resolution}</p>
-          <DialogTitle>{t.outcomes[outcome]}</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{t.resolutionSource}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -497,13 +529,17 @@ function CustomerTab({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lang: 
       <section className="space-y-2 rounded-3xl border border-border bg-card p-5 text-sm">
         <h2 className="text-lg font-bold">{t.contact}</h2>
         <p><span className="text-muted-foreground">{t.language}: </span>{t.langName[d.profile?.preferredLanguage ?? 'en']}</p>
-        <p>{t.remindersSent(d.contact.reminders, d.contact.lastReminder?.slice(0, 10) ?? null)}</p>
+        <p>{t.remindersSent(d.contact.reminders, d.contact.lastReminder ? dubaiDateTime(d.contact.lastReminder).slice(0, 10) : null)}</p>
         <div>
           <p className="text-muted-foreground">{t.lastMessage}</p>
           <p className="whitespace-pre-wrap">{d.contact.lastMessage?.body ?? t.noMessage}</p>
         </div>
       </section>
       <ChecklistCard d={d} t={t} lang={lang} />
+      <section className="space-y-3 rounded-3xl border border-border bg-card p-5 lg:col-span-2 xl:col-span-3">
+        <h2 className="text-lg font-bold">{t.where}</h2>
+        <Steps labels={t.progress} step={d.step} label={t.where} />
+      </section>
     </div>
   );
 }
@@ -517,7 +553,7 @@ function HistoryCard({ d, t, s }: { d: TicketDetail; t: TicketStrings; s: StaffS
           {d.history.map((h) => (
             <li key={h.id} className="relative space-y-0.5">
               <span className="absolute -start-[1.6rem] top-1 h-3 w-3 rounded-full bg-primary ring-4 ring-card" aria-hidden />
-              <p className="font-semibold">{t.historyActions[h.action] ?? s.historyActions[h.action] ?? h.action}</p>
+              <p className="font-semibold">{(isCustomerReview(d.ticket) ? t.customerHistory[h.action] : undefined) ?? t.historyActions[h.action] ?? s.historyActions[h.action] ?? h.action}</p>
               <p className="text-muted-foreground">{h.actor_id} · {new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(h.created_at))} · {(s.statuses as Record<string, string>)[h.to_status] ?? h.to_status}</p>
               {h.reason_key && <p>{t.reason}: {t.reasons[h.reason_key as ReasonKey] ?? h.reason_key}</p>}
               {h.customer_message && <p className="whitespace-pre-wrap">{t.messageLabel}: {h.customer_message}</p>}

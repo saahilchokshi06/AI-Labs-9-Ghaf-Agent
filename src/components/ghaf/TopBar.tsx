@@ -1,3 +1,4 @@
+import { clearTrail } from "@/lib/back-trail";
 import type React from "react";
 import { Link } from "@tanstack/react-router";
 import { Moon, Sun, Type } from "lucide-react";
@@ -50,11 +51,7 @@ export function TopBar({ action, below, nav }: { action?: React.ReactNode; below
           </span>
           <span>{t.bank}</span>
         </Link>
-        {nav ?? (
-          <span className="text-[0.75rem] font-medium text-muted-foreground sm:order-last sm:w-full sm:text-center sm:text-[0.8125rem] lg:order-none lg:w-auto">
-            {t.prototype}
-          </span>
-        )}
+        {nav}
         {nav && <span className="hidden flex-1 lg:block" aria-hidden="true" />}
         <div className="flex flex-wrap items-center gap-2">
           <AccountChip />
@@ -125,6 +122,7 @@ function SignOutButton() {
     signOutState.active = true;
     try { sessionStorage.setItem("ghaf-signed-out", "1"); } catch { /* storage blocked */ }
     try {
+      clearTrail();
       await navigate({ to: "/", replace: true });
       await queryClient.cancelQueries();
       queryClient.clear();

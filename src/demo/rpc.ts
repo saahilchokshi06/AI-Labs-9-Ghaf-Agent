@@ -2,6 +2,7 @@
  * Demo build only: browser versions of the database functions (RPCs) the app calls.
  * They follow what the app expects from each function; they are not copies of the SQL.
  */
+import { demoInsights } from "./insights";
 import { currentUser, nowIso, table, uuid, nextTicketCode } from "./db";
 
 type Row = Record<string, unknown>;
@@ -57,42 +58,6 @@ function liveRules(): Row[] {
   });
 }
 
-function insights(args: Row): Row {
-  const from = String(args.p_from), to = String(args.p_to), doc = String(args.p_document ?? ""), type = String(args.p_type ?? "");
-  const inRange = (iso: unknown) => { const d = String(iso).slice(0, 10); return d >= from && d <= to; };
-  const tickets = table("tickets").filter((t) => !t.merged_into && (!doc || t.document_code === doc) && (!type || t.ticket_type === type));
-  const checks = table("document_check_log").filter((c) => inRange(c.evaluated_on) && (!doc || c.document_code === doc));
-  const reviews = table("review_log");
-  const asked = reviews.reduce((n, r) => n + (r.asked_codes as string[]).length, 0);
-  const reused = reviews.reduce((n, r) => n + (r.reused_codes as string[]).length, 0);
-  const count = <T,>(items: T[], key: (i: T) => string) => Object.entries(items.reduce<Record<string, number>>((m, i) => { const k = key(i); m[k] = (m[k] ?? 0) + 1; return m; }, {})).map(([k, value]) => ({ key: k, value }));
-  const days = tickets.filter((t) => t.status !== "closed").map((t) => Math.floor((Date.now() - Date.parse(String(t.registered_at))) / 86400000));
-  const sorted = [...days].sort((a, b) => a - b);
-  const oldest = tickets.filter((t) => t.status !== "closed").sort((a, b) => String(a.registered_at).localeCompare(String(b.registered_at)))[0];
-  const passedTickets = tickets.filter((t) => t.decided_by);
-  return {
-    generatedAt: nowIso(),
-    baseline: { held: { n: 3340, d: 5529 }, asked: { n: 262, d: 874 }, agreement: { n: 0, d: 0 } },
-    now: { blocked: table("blocked_request_log").length, asked: { n: asked, d: asked + reused }, agreement: { n: passedTickets.filter((t) => t.status === "closed").length, d: passedTickets.length }, returns: { n: tickets.filter((t) => t.status === "returned").length, d: tickets.length } },
-    statuses: count(tickets, (t) => String(t.status)),
-    ages: count(days, (d) => (d <= 1 ? "0–1" : d <= 3 ? "2–3" : d <= 7 ? "4–7" : "8+")),
-    oldest: oldest ? { code: String(oldest.ticket_code), days: Math.floor((Date.now() - Date.parse(String(oldest.registered_at))) / 86400000) } : null,
-    medianDays: sorted.length ? (sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2) : null,
-    reasons: count(checks.filter((c) => c.rule_failed), (c) => String(c.rule_failed)),
-    baselineReasons: [],
-    documents: count(checks, (c) => String(c.document_code)),
-    setup: count(table("document_setup_proposals"), (p) => String(p.status)),
-    modes: count(table("document_setup_batches"), (b) => String(b.mode)),
-    sharedUploads: table("document_uploads").filter((u) => u.source_upload_id).length,
-    legacySharedUploads: 0,
-    languages: Object.entries(checks.reduce<Record<string, { total: number; fix: number; person: number }>>((m, c) => {
-      const k = String(c.response_language ?? "en"); const e = (m[k] ??= { total: 0, fix: 0, person: 0 });
-      e.total++; if (c.outcome === "fix") e.fix++; if (c.outcome === "person") e.person++; return m;
-    }, {})).map(([key, v]) => ({ key, ...v })),
-    documentCodes: table("document_rules").map((r) => String(r.document_code)),
-  };
-}
-
 export async function runRpc(fn: string, args: Row): Promise<unknown> {
   switch (fn) {
     case "record_live_document_setup":
@@ -145,7 +110,7 @@ export async function runRpc(fn: string, args: Row): Promise<unknown> {
       return null;
     }
     case "get_staff_insights":
-      return insights(args);
+      return demoInsights(table, args);
     case "get_document_setup_history": {
       const proposals = new Set(table("document_setup_proposals").filter((p) => p.document_code === args.p_code).map((p) => p.id));
       const activity = table("document_setup_activity").filter((a) => proposals.has(a.proposal_id)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));

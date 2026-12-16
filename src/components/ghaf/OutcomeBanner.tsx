@@ -131,7 +131,7 @@ export function OutcomeBanner({
               {guides.length > 1 && (
                 <details className="rounded-2xl border border-border p-3">
                   <summary className="cursor-pointer text-[0.8125rem] font-semibold text-muted-foreground">
-                    {t.sourcesLabel} ({matchedGuide?.source ?? "Doc07 s3"})
+                    {t.otherFixes}
                   </summary>
                   <ul className="mt-2 space-y-2 text-[0.8125rem] text-muted-foreground">
                     {guides.map((g) => (

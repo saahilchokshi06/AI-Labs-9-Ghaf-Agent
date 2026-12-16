@@ -4,9 +4,11 @@ import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DOCUMENT_GROUPS } from "@/lib/documents";
-import { DOCUMENTS_STRINGS } from "@/lib/documents-i18n";
+import { DOCUMENTS_STRINGS, docName } from "@/lib/documents-i18n";
 import { getCustomerDocumentsForStaff, getDocumentPreviewForStaff } from "@/lib/documents.functions";
+import type { DocumentSlot } from "@/lib/documents";
 import { useAppState } from "./app-state";
+import { DocumentPreviewDialog } from "./DocumentPreviewDialog";
 import { DocumentCard, PreviewPane, formatDubai } from "./DocumentsLibrary";
 
 /** Staff view of a customer's Documents page, with every earlier version kept for audit. */
@@ -17,6 +19,7 @@ export function StaffCustomerDocuments({ customerId }: { customerId: string }) {
   const previewFn = useServerFn(getDocumentPreviewForStaff);
   const { data, isPending } = useQuery({ queryKey: ["staff_docs", customerId], queryFn: () => fetchDocs({ data: { customerId } }) });
   const [open, setOpen] = useState<string | null>(null);
+  const [held, setHeld] = useState<DocumentSlot | null>(null);
   const preview = useQuery({ queryKey: ["staff_preview", customerId, open], queryFn: () => previewFn({ data: { customerId, uploadId: open ?? "" } }), enabled: !!open, retry: false });
   if (isPending) return <Skeleton className="h-48 w-full rounded-3xl" />;
   if (!data) return null;
@@ -34,7 +37,7 @@ export function StaffCustomerDocuments({ customerId }: { customerId: string }) {
             <section key={g.key} className="space-y-3 rounded-3xl border border-border bg-card p-5">
               <h3 className="text-lg font-bold">{d.groups[g.key].title}</h3>
               <ul className="space-y-3">
-                {slots.map((s) => <DocumentCard key={`${s.documentCode}:${s.slot}`} s={s} d={d} lang={lang} readOnly active={!!open && s.latest?.id === open} onOpen={() => setOpen(s.latest?.id ?? null)} />)}
+                {slots.map((s) => <DocumentCard key={`${s.documentCode}:${s.slot}`} s={s} d={d} lang={lang} readOnly active={!!open && s.latest?.id === open} onOpen={() => (s.held ? setHeld(s) : setOpen(s.latest?.id ?? null))} />)}
               </ul>
             </section>
           );
@@ -57,6 +60,8 @@ export function StaffCustomerDocuments({ customerId }: { customerId: string }) {
         )}
       </div>
       {open && openRow && <PreviewPane title={openRow.fileName} url={preview.data?.url ?? null} mimeType={preview.data?.mimeType ?? null} onClose={() => setOpen(null)} d={d} isPending={preview.isPending} isError={preview.isError} />}
+      <DocumentPreviewDialog open={Boolean(held)} onOpenChange={(o) => !o && setHeld(null)} title={held ? docName(held.documentCode, held.documentType, lang) : ""}
+        source={held ? { status: "sample", code: held.documentCode, docName: docName(held.documentCode, held.documentType, lang), customerId, validUntil: data.held[held.documentCode]?.expires ?? null, issued: data.held[held.documentCode]?.issued ?? null, business: data.business, person: data.person } : { status: "loading" }} />
     </div>
   );
 }

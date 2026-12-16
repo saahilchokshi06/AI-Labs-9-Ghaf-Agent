@@ -3,6 +3,8 @@ import { streamResponse, GatewayError } from '@lovable.dev/ai-gateway';
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { dubaiToday } from './review-dates';
 import { AI_PERSON, capWords, AI_DECIDES, AI_NOT_IN_DATA, AI_SENIOR_DECIDES, checkAnswer, customerIdIn, cutoffFrom, stopRule, type AskAnswer, type AskInput } from './ai-assist';
+import { aiBlock } from './ai-limit';
+import { readAiStatus } from './ai-limit.server';
 import type { Viewer } from './accounts';
 
 const MODEL = 'openai/gpt-6-luna' as const;
@@ -49,7 +51,7 @@ const INSTRUCTIONS = `You are an AI assistant for Ghaf Bank staff. You draft; a 
 Use only the JSON facts given. Never invent a number, date, price, rule or document. If the facts do not answer the question, set kind "not_in_data".
 kind "draft": a short message to the customer. Short sentences. Put each document on its own line starting with "- ". For each document in documents_to_send: document_name, the reason (why_not_valid_or_current), the rule (valid_rule, issued_within) and what to send (a current copy that meets the rule, issued on or after issued_on_or_after when given). Never ask for a document not in documents_to_send.
 kind "explain": a short plain explanation for staff.\nAlways under 120 words. If the question is about anything outside the facts, use not_in_data.
-Never mention industry risk, risk ratings or the review cycle. Never say accepted, approved, rejected or refused. Never claim to be a person; if asked, say you are an AI assistant.
+Never mention industry risk, risk ratings or the review cycle. Never say accepted, approved, rejected or refused, in any form or language (the rule "Approved by the firm's board" may be quoted). Never offer or mention a discount. Never claim to be a person; if asked, say you are an AI assistant.
 Write in the requested language. Use Western digits.`;
 
 async function callModel(question: string, lang: 'en' | 'ar', facts: unknown): Promise<{ kind: 'draft' | 'explain' | 'not_in_data'; answer: string }> {
@@ -74,6 +76,8 @@ async function callModel(question: string, lang: 'en' | 'ar', facts: unknown): P
 export async function askAI(viewer: Viewer, input: AskInput): Promise<AskAnswer> {
   const customerId = customerIdIn(input.question) ?? input.customerId;
   const stop = stopRule(input.question);
+  const blocked = aiBlock(await readAiStatus(), !stop);
+  if (blocked) throw new Error(blocked);
   let result: AskAnswer;
   if (stop) {
     result = { kind: stop, answer: stop === 'person' ? AI_PERSON : stop === 'senior_decision' ? AI_SENIOR_DECIDES : AI_DECIDES, sources: [stop === 'person' ? 'Doc06 A7' : 'Doc07 s7'] };

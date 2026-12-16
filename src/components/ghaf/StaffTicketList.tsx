@@ -25,8 +25,13 @@ export function StatusPill({ status, s }: { status: TicketStatus; s: StaffString
   return <span className={cn('inline-block max-w-full truncate whitespace-nowrap rounded-full px-2.5 py-0.5 text-[0.8125rem] font-semibold align-middle', statusPillClass(status))} title={s.statuses[status]}>{s.statuses[status]}</span>;
 }
 
-export function WaitingChip({ fromIso, lang }: { fromIso: string; lang: 'en' | 'ar' }) {
+/** A short UAE day, e.g. "12 Dec". */
+export const shortDay = (iso: string, lang: 'en' | 'ar') => new Intl.DateTimeFormat(lang === 'ar' ? 'ar-AE-u-nu-latn' : 'en-GB', { timeZone: 'Asia/Dubai', day: 'numeric', month: 'short' }).format(new Date(iso));
+
+/** Working days an open ticket has waited. A closed ticket shows the day it closed and stops counting. */
+export function WaitingChip({ fromIso, lang, closedAt }: { fromIso: string; lang: 'en' | 'ar'; closedAt?: string | null }) {
   const t = TICKET_STRINGS[lang];
+  if (closedAt) return <span className="whitespace-nowrap text-[0.8125rem] text-muted-foreground">{t.guide.closedShort(shortDay(closedAt, lang))}</span>;
   const d = workingDaysBetween(fromIso);
   const tone = waitingTone(d);
   return (
@@ -35,6 +40,15 @@ export function WaitingChip({ fromIso, lang }: { fromIso: string; lang: 'en' | '
       {t.waitingShort(d)}
     </span>
   );
+}
+
+export const closedAt = (tk: TicketRow) => (tk.status === 'closed' ? tk.decided_at ?? tk.updated_at : null);
+
+/** Who holds the ticket. A closed ticket that nobody took shows who decided it. */
+export function ownerLabel(tk: TicketRow, me: string, lang: 'en' | 'ar'): string {
+  const k = DESK_STRINGS[lang].tk;
+  const id = tk.assigned_to ?? (tk.status === 'closed' ? tk.decided_by : null);
+  return !id ? k.nobody : id === me ? k.you(id) : id;
 }
 
 interface Props {
@@ -71,7 +85,7 @@ export function StaffTicketList({ actor, tickets, s, lang, customerNames, docTyp
   const k = DESK_STRINGS[lang].tk;
   const owner = (tk: TicketRow) => {
     const role = assigneeRoleFor(tk);
-    if (!assign || !role) return <div className="truncate whitespace-nowrap text-muted-foreground">{tk.assigned_to ?? '—'}</div>;
+    if (!assign || !role) return <div className="truncate whitespace-nowrap text-muted-foreground">{ownerLabel(tk, actor.id, lang)}</div>;
     const options = assign.staff.filter((m) => m.role === role);
     return (
       <select aria-label={k.assignTo(tk.ticket_code)} value={tk.assigned_to ?? ''} disabled={assign.busyId === tk.id}
@@ -79,8 +93,8 @@ export function StaffTicketList({ actor, tickets, s, lang, customerNames, docTyp
         onChange={(e) => { if (e.target.value) assign.onAssign(tk.id, e.target.value); }}
         className="min-h-9 w-full min-w-0 rounded-full border border-border bg-background px-2 py-1 text-[0.8125rem]" data-testid="assign-select">
         {!tk.assigned_to && <option value="">{k.nobody}</option>}
-        {tk.assigned_to && !options.some((m) => m.id === tk.assigned_to) && <option value={tk.assigned_to}>{tk.assigned_to}</option>}
-        {options.map((m) => <option key={m.id} value={m.id}>{m.id}</option>)}
+        {tk.assigned_to && !options.some((m) => m.id === tk.assigned_to) && <option value={tk.assigned_to}>{ownerLabel(tk, actor.id, lang)}</option>}
+        {options.map((m) => <option key={m.id} value={m.id}>{m.id === actor.id ? k.you(m.id) : m.id}</option>)}
       </select>
     );
   };
@@ -99,11 +113,11 @@ export function StaffTicketList({ actor, tickets, s, lang, customerNames, docTyp
 
   return (
     <>
-      {/* One line per ticket at >= 900px */}
-      <div className="hidden rounded-3xl border border-border bg-card min-[56.25rem]:block">
+      {/* One line per ticket at >= 1200px; narrower screens get cards, so no column is squeezed */}
+      <div className="hidden rounded-3xl border border-border bg-card min-[75rem]:block">
         <table className="w-full table-fixed border-collapse text-sm">
           <colgroup>
-            <col className="w-[8.5rem]" /><col /><col className="w-[20%]" /><col className="w-[12.5rem]" /><col className="w-[5.5rem]" />{due && <col className="w-[9.5rem]" />}<col className={assign ? 'w-[7.5rem]' : 'w-[5.5rem]'} /><col className="w-[6.5rem]" />
+            <col className="w-[8rem]" /><col /><col className="w-[18%]" /><col className="w-[11.5rem]" /><col className="w-[7.5rem]" />{due && <col className="w-[9.5rem]" />}<col className={assign ? 'w-[9rem]' : 'w-[8rem]'} /><col className="w-[6.5rem]" />
           </colgroup>
           <thead>
             <tr className="border-b border-border text-[0.8125rem] text-muted-foreground">
@@ -121,7 +135,7 @@ export function StaffTicketList({ actor, tickets, s, lang, customerNames, docTyp
                   <td className="px-4"><div className="truncate whitespace-nowrap" title={`${name ?? ''} · ${tk.customer_id}`}>{name && <span className="font-medium">{name}</span>}<span className="ms-1.5 text-[0.8125rem] text-muted-foreground">{name ? '· ' : ''}{tk.customer_id}</span></div></td>
                   <td className="px-4"><div className="truncate whitespace-nowrap" title={docLabel(tk)}>{docLabel(tk)}</div></td>
                   <td className="px-4"><StatusPill status={tk.status} s={s} /></td>
-                  <td className="px-4"><WaitingChip fromIso={tk.registered_at} lang={lang} /></td>
+                  <td className="px-4"><WaitingChip fromIso={tk.registered_at} lang={lang} closedAt={closedAt(tk)} /></td>
                   {due && <td className="px-4"><DueChip hours={due[tk.customer_id]} lang={lang} /></td>}
                   <td className="px-4">{owner(tk)}</td>
                   <td className="px-4 text-end">{take(tk)}</td>
@@ -132,8 +146,8 @@ export function StaffTicketList({ actor, tickets, s, lang, customerNames, docTyp
         </table>
       </div>
 
-      {/* Compact card below 900px */}
-      <ul className="space-y-2 min-[56.25rem]:hidden" data-testid="ticket-cards">
+      {/* Compact card below 1200px */}
+      <ul className="space-y-2 min-[75rem]:hidden" data-testid="ticket-cards">
         {tickets.map((tk) => {
           const name = customerNames[tk.customer_id];
           return (
@@ -147,15 +161,13 @@ export function StaffTicketList({ actor, tickets, s, lang, customerNames, docTyp
                 </div>
                 <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 text-[0.8125rem] text-muted-foreground">
                   <span className="truncate whitespace-nowrap" title={docLabel(tk)}>{docLabel(tk)}</span>
-                  <WaitingChip fromIso={tk.registered_at} lang={lang} />
+                  <WaitingChip fromIso={tk.registered_at} lang={lang} closedAt={closedAt(tk)} />
                   {take(tk)}
                 </div>
-                {(due || assign) && (
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-[0.8125rem]">
-                    <span>{due && due[tk.customer_id] !== undefined && <DueChip hours={due[tk.customer_id]} lang={lang} />}</span>
-                    {assign && <span className="w-36">{owner(tk)}</span>}
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem]">
+                  <span className="inline-flex items-center gap-1.5"><span className="text-muted-foreground">{assign ? k.assigned : t.cols.owner}:</span>{assign && assigneeRoleFor(tk) ? <span className="w-36">{owner(tk)}</span> : <span className="font-medium">{ownerLabel(tk, actor.id, lang)}</span>}</span>
+                  {due && due[tk.customer_id] !== undefined && <DueChip hours={due[tk.customer_id]} lang={lang} />}
+                </div>
               </div>
             </li>
           );

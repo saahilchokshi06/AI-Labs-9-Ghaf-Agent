@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DOCUMENTS_STRINGS } from "@/lib/documents-i18n";
+import { sampleDocumentBlob } from "@/lib/sample-document";
 import { useAppState } from "./app-state";
 
 /** What the popup shows: a real file, or a marked sample page for a document Ghaf holds but this prototype has no copy of. */
@@ -11,7 +12,7 @@ export type PreviewSource =
   | { status: "loading" }
   | { status: "error" }
   | { status: "file"; url: string; mimeType: string; fileName: string }
-  | { status: "sample"; code: string; docName: string; customerId: string; validUntil: string | null };
+  | { status: "sample"; code: string; docName: string; customerId: string; validUntil: string | null; issued?: string | null; business?: string | null; person?: string | null };
 
 /**
  * One popup for every document preview: the page itself, then Download.
@@ -94,58 +95,18 @@ async function saveFile(url: string, fileName: string): Promise<void> {
   if (revoke) setTimeout(() => URL.revokeObjectURL(href), 10_000);
 }
 
-/** Draws a plainly marked sample page (A4 proportions) for a held document with no file. */
+/** A plainly marked sample page for a held document with no file (passport, ID, license, contract and so on). */
 function useSampleImage(src: Extract<PreviewSource, { status: "sample" }> | null, lang: "en" | "ar"): string | null {
   const [url, setUrl] = useState<string | null>(null);
-  const key = src ? `${src.code}|${src.docName}|${src.customerId}|${src.validUntil}|${lang}` : "";
+  const key = src ? `${src.code}|${src.docName}|${src.customerId}|${src.validUntil}|${src.business ?? ""}|${src.person ?? ""}|${src.issued ?? ""}|${lang}` : "";
   useEffect(() => {
     if (!src) { setUrl(null); return; }
-    const W = 794, H = 1123;
-    const canvas = document.createElement("canvas");
-    canvas.width = W; canvas.height = H;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const rtl = lang === "ar";
-    const font = (size: number, weight = 400) => `${weight} ${size}px "Segoe UI", Tahoma, Arial, sans-serif`;
-    const x0 = rtl ? W - 64 : 64;
-    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "#1f4d3a"; ctx.fillRect(0, 0, W, 120);
-    ctx.direction = rtl ? "rtl" : "ltr"; ctx.textAlign = rtl ? "right" : "left";
-    ctx.fillStyle = "#ffffff"; ctx.font = font(34, 700);
-    ctx.fillText(rtl ? "بنك الغاف" : "Ghaf Bank", x0, 74);
-    ctx.fillStyle = "#b42318"; ctx.font = font(22, 700);
-    ctx.fillText(rtl ? "نموذج تجريبي · ليس مستنداً حقيقياً" : "DEMO SAMPLE · NOT A REAL DOCUMENT", x0, 180);
-    ctx.fillStyle = "#16211d"; ctx.font = font(36, 700);
-    wrap(ctx, src.docName, x0, 250, W - 128, 46);
-    ctx.font = font(22); ctx.fillStyle = "#3d4a45";
-    // Codes and dates stay left-to-right inside Arabic lines.
-    const iso = (v: string) => `\u2066${v}\u2069`;
-    const lines = [
-      `${rtl ? "رمز المستند" : "Document code"}: ${iso(src.code)}`,
-      `${rtl ? "العميل" : "Customer"}: ${iso(src.customerId)}`,
-      `${rtl ? "سارٍ حتى" : "Valid until"}: ${src.validUntil ? iso(src.validUntil) : (rtl ? "بلا تاريخ انتهاء" : "No expiry date")}`,
-    ];
-    lines.forEach((l, i) => ctx.fillText(l, x0, 380 + i * 40));
-    ctx.fillStyle = "#e7ece9";
-    for (let i = 0; i < 9; i++) ctx.fillRect(64, 540 + i * 44, i % 3 === 2 ? 420 : W - 128, 16);
-    ctx.save(); ctx.translate(W / 2, H / 2 + 120); ctx.rotate(-Math.PI / 6);
-    ctx.textAlign = "center"; ctx.fillStyle = "rgba(180, 35, 24, 0.12)"; ctx.font = font(120, 800);
-    ctx.fillText(rtl ? "نموذج" : "SAMPLE", 0, 0); ctx.restore();
-    ctx.fillStyle = "#6b7671"; ctx.font = font(18);
-    ctx.fillText(rtl ? "نموذج أولي لبنك الغاف. يحتفظ البنك بالمستند الأصلي." : "Ghaf Bank prototype. The bank holds the original document.", x0, H - 60);
-    let made: string | null = null;
-    canvas.toBlob((blob) => { if (blob) { made = URL.createObjectURL(blob); setUrl(made); } }, "image/png");
-    return () => { if (made) URL.revokeObjectURL(made); };
+    let made: string | null = null, gone = false;
+    void sampleDocumentBlob({ code: src.code, docName: src.docName, customerId: src.customerId, business: src.business ?? null, person: src.person ?? null, issued: src.issued ?? null, expires: src.validUntil, lang }).then((blob) => {
+      if (blob && !gone) { made = URL.createObjectURL(blob); setUrl(made); }
+    });
+    return () => { gone = true; if (made) URL.revokeObjectURL(made); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return url;
-}
-
-function wrap(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, max: number, lh: number) {
-  let line = ""; let yy = y;
-  for (const word of text.split(" ")) {
-    const test = line ? `${line} ${word}` : word;
-    if (ctx.measureText(test).width > max && line) { ctx.fillText(line, x, yy); line = word; yy += lh; } else line = test;
-  }
-  if (line) ctx.fillText(line, x, yy);
 }

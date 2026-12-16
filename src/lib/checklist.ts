@@ -84,7 +84,7 @@ export function profileUnlocked(p: Profile | null): boolean {
   return !!p && !!p.confirmed_at && profileComplete(p);
 }
 
-export type ReferralReason = "country" | "owner_country" | "industry" | "sanctioned_link";
+export type ReferralReason = "country" | "owner_country" | "industry" | "industry_not_listed" | "sanctioned_link";
 export interface ChecklistItem { code: string; count: number }
 export type Eligibility =
   | { kind: "referral"; reasons: ReferralReason[] }
@@ -96,7 +96,8 @@ export function profileIndustries(p: Profile): string[] {
   const out: string[] = [];
   if (p.business_type === "Licensed payment or financial firm") out.push(licensed ? "Licensed payment and stored value firms" : "Money exchange, remittance or payment services without a license");
   if (p.business_type === "Investment fund or asset manager") out.push("Investment funds");
-  for (const s of p.sectors) if (s in SECTORS) out.push(SECTORS[s as SectorKey][licensed ? "licensed" : "unlicensed"]);
+  // A ticked sector we have no industry for keeps its own name, so it is never dropped without a word.
+  for (const s of p.sectors) if (s !== "none") out.push(Object.hasOwn(SECTORS, s) ? SECTORS[s as SectorKey][licensed ? "licensed" : "unlicensed"] : s);
   return [...new Set(out)];
 }
 
@@ -107,6 +108,9 @@ export function evaluateEligibility(p: Profile, countryGroups: ReadonlyMap<strin
   if (p.owned_outside_uae && p.owner_countries.some((c) => { const g = countryGroups.get(c); return g === undefined || g === "D"; })) reasons.push("owner_country");
   const statuses = profileIndustries(p).map((i) => industryStatus.get(i));
   if (statuses.includes("Refused")) reasons.push("industry");
+  // Every sector we ask about is in Appendix B. One without a status means our list is incomplete, so a person decides.
+  // "None of these" stays on the standard conditions (Doc07 s2.3: an industry on neither list).
+  if (statuses.includes(undefined)) reasons.push("industry_not_listed");
   if ((p.sanctioned_links ?? []).some((c) => c !== "none")) reasons.push("sanctioned_link");
   if (reasons.length) return { kind: "referral", reasons };
   const higherRisk = statuses.includes("Higher risk");

@@ -1,3 +1,4 @@
+import { ruleText } from '@/lib/rule-text';
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -18,7 +19,6 @@ import { cutoffText } from "@/lib/cutoff";
 import { cn } from "@/lib/utils";
 import { useAppState } from "./app-state";
 import { OutcomeBanner } from "./OutcomeBanner";
-import { SourcesToggle } from "./SourcesToggle";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DOCUMENTS_STRINGS, docName } from "@/lib/documents-i18n";
 import { ExtraRequestInfo } from "./ExtraRequestInfo";
@@ -327,11 +327,11 @@ export function CustomerOverview({
           <div className="space-y-1.5">
             <h3 className="text-lg font-bold">{docName(activeDoc.document_code, activeDoc.document_type, lang)}{activeLine && lineLabel(activeLine) ? ` · ${lineLabel(activeLine)}` : ""}</h3>
             <ExtraRequestInfo request={activeDoc.extraRequest} />
-            {!activeDoc.extraRequest && <p className="text-sm text-muted-foreground">{activeDoc.why_not_valid_or_current}</p>}
+            {!activeDoc.extraRequest && <p className="text-sm text-muted-foreground">{ruleText(activeDoc.why_not_valid_or_current, lang)}</p>}
             {cutoffText(activeDoc.rule, lang) && <p className="text-sm font-semibold text-primary">{cutoffText(activeDoc.rule, lang)}</p>}
             {(lang === "ar" ? activeDoc.ruleTextAr : activeDoc.ruleTextEn) ? <p className="text-sm">{lang === "ar" ? activeDoc.ruleTextAr : activeDoc.ruleTextEn}</p> : activeDoc.rule && (
               <p className="text-[0.8125rem] text-muted-foreground">
-                {t.needs}: {activeDoc.rule.valid_rule}. {t.issuedWithin}: {activeDoc.rule.issued_within}.
+                {t.needs}: {ruleText(activeDoc.rule.valid_rule, lang)}. {t.issuedWithin}: {ruleText(activeDoc.rule.issued_within, lang)}.
               </p>
             )}
           </div>
@@ -349,7 +349,6 @@ export function CustomerOverview({
               <Upload className="h-4 w-4" />{results[activeDoc.document_code] ? t.replace : t.upload}
             </Button>
           </div>
-          <SourcesToggle sources={[t.srcLists, t.srcRules]} />
         </section>
       ) : null}
 
@@ -377,11 +376,11 @@ export function CustomerOverview({
                     <p className="font-semibold">{docName(d.document_code, d.document_type, lang)}</p>
                     {label && <p className="text-[0.8125rem] font-medium text-primary">{label}</p>}
                     <ExtraRequestInfo request={d.extraRequest} />
-                    {!d.extraRequest && <p className="text-sm text-muted-foreground">{d.why_not_valid_or_current}</p>}
+                    {!d.extraRequest && <p className="text-sm text-muted-foreground">{ruleText(d.why_not_valid_or_current, lang)}</p>}
                     {cutoffText(d.rule, lang) && <p className="text-sm font-semibold text-primary">{cutoffText(d.rule, lang)}</p>}
                     {(lang === "ar" ? d.ruleTextAr : d.ruleTextEn) ? <p className="text-sm">{lang === "ar" ? d.ruleTextAr : d.ruleTextEn}</p> : d.rule && (
                       <p className="mt-1 text-[0.8125rem] text-muted-foreground">
-                        {t.needs}: {d.rule.valid_rule}. {t.issuedWithin}: {d.rule.issued_within}.
+                        {t.needs}: {ruleText(d.rule.valid_rule, lang)}. {t.issuedWithin}: {ruleText(d.rule.issued_within, lang)}.
                       </p>
                     )}
                   </div>
@@ -393,7 +392,6 @@ export function CustomerOverview({
             );
           })}
         </ul>
-        <SourcesToggle sources={[t.srcLists, t.srcRules]} />
       </section>
 
       {/* We already hold: hidden when Ghaf holds nothing */}
@@ -411,7 +409,6 @@ export function CustomerOverview({
             </li>
           ))}
         </ul>
-        <SourcesToggle sources={[t.srcLists]} />
       </section>}
 
       <div className="flex gap-4 rounded-3xl bg-tint p-5">

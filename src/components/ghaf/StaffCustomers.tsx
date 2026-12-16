@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { Search, X } from 'lucide-react';
-import { BackBar } from './BackBar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAppState } from './app-state';
@@ -49,12 +48,7 @@ export function StaffCustomers({ actor, s, onOpenHistory, customer, onCustomer }
   const held = rows.reduce((a, r) => a + r.held, 0);
 
   if (customer) {
-    return (
-      <div className="space-y-4">
-        <BackBar spaced={false} trail={[k.tabs.customers, customer]} onBack={() => onCustomer(undefined)} />
-        <StaffFindCustomer actor={actor} s={s} onOpenHistory={onOpenHistory} initialCustomer={customer} />
-      </div>
-    );
+    return <StaffFindCustomer actor={actor} s={s} onOpenHistory={onOpenHistory} initialCustomer={customer} onCustomer={onCustomer} />;
   }
 
   const chips: { key: keyof DirectoryFilters; label: string }[] = [];

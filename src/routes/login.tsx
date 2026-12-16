@@ -36,7 +36,7 @@ function LoginPage() {
     <div className="min-h-screen bg-background text-foreground">
       <TopBar />
       <main className="mx-auto w-full max-w-[28rem] px-4 py-10">
-        <BackBar trail={[HOME_STRINGS[lang].tabs.home, a.title]} onBack={() => void navigate({ to: "/" })} />
+        <BackBar trail={[HOME_STRINGS[lang].tabs.home, a.title]} onBack={() => void navigate({ to: "/", replace: true })} />
         <h1 className="text-3xl font-extrabold">{a.title}</h1>
         <p className="mt-2 text-muted-foreground">{a.subtitle}</p>
         <Tabs value={tab} onValueChange={(v) => { setTab(v === "staff" ? "staff" : "customer"); setMode("signin"); }} className="mt-6">

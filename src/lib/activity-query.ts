@@ -3,7 +3,7 @@ import { ACTIVITY_ACTIONS, type ActivityFilters } from './activity';
 import { getActivityLog } from './activity.functions';
 
 export type ActivitySearch = { from?: string | undefined; to?: string | undefined; user?: string | undefined; role?: string | undefined; action?: string | undefined };
-const day = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+const day = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : undefined);
 export function toFilters(s: ActivitySearch): ActivityFilters {
   const from = day(s.from), to = day(s.to);
   return {

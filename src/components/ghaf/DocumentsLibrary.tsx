@@ -66,7 +66,10 @@ export function DocumentCard({ s, d, lang, active, onOpen, onUpload, onPerson, r
       )}
       {s.held ? (
         readOnly
-          ? <p className="text-sm font-semibold text-success">{d.heldValid}</p>
+          ? <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-success">{d.heldValid}</p>
+              <Button type="button" variant="outline" onClick={onOpen} aria-label={`${d.preview}: ${docName(s.documentCode, s.documentType, lang)}`} className="min-h-11 rounded-full">{d.preview}</Button>
+            </div>
           : <p className="text-sm">{d.held} · <Link to="/vault" search={{business:customerId}} onClick={(e) => { const el = document.getElementById("vault-held"); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: "smooth", block: "start" }); } }} className="font-semibold text-primary underline underline-offset-4">{d.openVault}</Link></p>
       ) : !l ? (
         <div className="flex flex-wrap items-center justify-between gap-2">

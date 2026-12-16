@@ -1,3 +1,4 @@
+import { ruleText } from '@/lib/rule-text';
 import { StaffAskAI } from './StaffAskAI';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,17 +18,21 @@ import { BUSINESS_STRINGS } from '@/lib/businesses-i18n';
 import { useAppState } from './app-state';
 import { Link } from '@tanstack/react-router';
 import { StaffNotes } from './StaffNotes';
+import { ReminderEmailPanel } from './ReminderEmailPanel';
 
 export function StaffFindCustomer({
   actor,
   s,
   onOpenHistory,
   initialCustomer,
+  onCustomer,
 }: {
   actor: StaffActor;
   s: StaffStrings;
   onOpenHistory: (ticketCode: string) => void;
   initialCustomer?: string;
+  /** Opens a customer at its own address, so Back returns to the one before. */
+  onCustomer?: (id: string) => void;
 }) {
   const [customerId, setCustomerId] = useState<string>(initialCustomer ?? 'CU-00436');
   useEffect(()=>{if(initialCustomer) setCustomerId(initialCustomer);},[initialCustomer]);
@@ -65,7 +70,7 @@ export function StaffFindCustomer({
           <select
             aria-label={s.cols.customer}
             value={customerId}
-            onChange={(e) => setCustomerId(e.target.value)}
+            onChange={(e) => (onCustomer ?? setCustomerId)(e.target.value)}
             className="min-h-11 rounded-full border border-border bg-background px-4 py-2 text-sm font-semibold text-foreground"
           >
             {customerIds.map((id) => (
@@ -121,7 +126,7 @@ export function StaffFindCustomer({
               ) : split.toSend.map((r) => (
                 <li key={r.document_code} className="py-2">
                   <span className="font-semibold">{r.document_code}</span> — {r.document_type}
-                  {r.why_not_valid_or_current && <p className="text-xs text-muted-foreground">{r.why_not_valid_or_current}</p>}
+                  {r.why_not_valid_or_current && <p className="text-xs text-muted-foreground">{ruleText(r.why_not_valid_or_current, lang)}</p>}
                 </li>
               ))}
             </ul>
@@ -136,6 +141,10 @@ export function StaffFindCustomer({
                 </li>
               ))}
             </ul>
+          </div>
+
+          <div className="md:col-span-2">
+            <ReminderEmailPanel key={customerId} customerId={customerId} lang={lang} />
           </div>
 
           <div className="md:col-span-2">

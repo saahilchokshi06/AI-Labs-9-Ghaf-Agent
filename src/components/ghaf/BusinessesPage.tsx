@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useServerFn } from '@tanstack/react-start';
 import { Pencil } from 'lucide-react';
 import { TopBar } from './TopBar';
+import { BackBar } from './BackBar';
 import { PublicNabat } from './PublicChat';
 import { useAppState } from './app-state';
 import { useBusinesses, useOpenBusiness } from './BusinessSwitcher';
@@ -16,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 export function BusinessesPage() {
   const {lang}=useAppState(); const b=BUSINESS_STRINGS[lang]; const query=useBusinesses();
   return <div className="min-h-screen bg-background text-foreground"><TopBar/><main className="mx-auto max-w-5xl space-y-6 px-4 py-8 md:px-6">
+    <BackBar spaced={false} trail={[b.heading]}/>
     <h1 className="text-3xl font-bold">{b.heading}</h1>
     {query.isPending?<div aria-label={b.loading} aria-busy="true"><Skeleton className="h-44 rounded-3xl"/></div>:query.isError?<p role="alert">{b.error}</p>:<div className="grid gap-4 md:grid-cols-2">{query.data?.map(row=><BusinessTile key={row.customerId} row={row}/>)}</div>}
     {query.data?.length===0&&<p>{b.empty}</p>}

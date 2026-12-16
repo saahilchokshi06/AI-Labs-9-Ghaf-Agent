@@ -10,13 +10,16 @@ type Row = Record<string, unknown>;
 export type Tables = Record<string, Row[]>;
 type Result = { data: unknown; error: { message: string; code?: string } | null; count?: number | null };
 
-const DB_KEY = "ghaf-demo-db-v2";
+/** Raise the number whenever seed.ts changes, or returning visitors keep their old data. */
+const DB_KEY = "ghaf-demo-db-v5";
+const OLD_DB_KEYS = ["ghaf-demo-db-v1", "ghaf-demo-db-v2", "ghaf-demo-db-v3", "ghaf-demo-db-v4"];
 const SESSION_KEY = "ghaf-demo-session-v1";
 
 let tables: Tables = load();
 
 function load(): Tables {
   try {
+    for (const k of OLD_DB_KEYS) localStorage.removeItem(k);
     const raw = localStorage.getItem(DB_KEY);
     if (raw) return JSON.parse(raw) as Tables;
   } catch { /* fall through to a fresh seed */ }
@@ -34,6 +37,7 @@ export function resetDemo() {
   localStorage.removeItem(DB_KEY);
   localStorage.removeItem(SESSION_KEY);
   sessionStorage.clear();
+  files.clear(); void fileStore("readwrite", (s) => s.clear());
   tables = buildSeed();
 }
 export function table(name: string): Row[] {
@@ -323,18 +327,49 @@ const auth = {
   },
 };
 
-// ---------- Storage (files stay in this tab's memory) ----------
+// ---------- Storage (uploaded files stay in this browser; seeded files are drawn when opened) ----------
 const files = new Map<string, Blob>();
-const PLACEHOLDER = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="100%" height="100%" fill="#F5F6F4"/><text x="50%" y="50%" text-anchor="middle" font-family="sans-serif" font-size="20" fill="#5F6B64">Demo file: preview not kept after a page reload</text></svg>`,
-)}`;
+
+/** Uploaded files are also kept in IndexedDB, so they still open after a reload. Any failure just means memory only. */
+function fileStore<T>(mode: IDBTransactionMode, use: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | null> {
+  return new Promise((done) => {
+    try {
+      const open = indexedDB.open("ghaf-demo-files", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("files");
+      open.onerror = () => done(null);
+      open.onsuccess = () => {
+        const db = open.result, req = use(db.transaction("files", mode).objectStore("files"));
+        req.onsuccess = () => { done(req.result ?? null); db.close(); };
+        req.onerror = () => { done(null); db.close(); };
+      };
+    } catch { done(null); }
+  });
+}
+/** A marked sample page for a seeded file, from the upload row and the customer's profile. */
+async function seededFile(path: string): Promise<Blob | null> {
+  const up = table("document_uploads").find((u) => u.file_path === path);
+  if (!up) return null;
+  const { sampleDocumentBlob } = await import("@/lib/sample-document");
+  const { docName } = await import("@/lib/documents-i18n");
+  const p = table("customer_profiles").find((x) => x.customer_id === up.customer_id);
+  const s = (up.demo_sample ?? {}) as { lang?: "en" | "ar"; issued?: string; expires?: string | null; blurred?: boolean };
+  const lang = s.lang ?? "en", code = String(up.document_code);
+  const type = table("document_rules").find((r) => r.document_code === code)?.document_type as string | undefined;
+  return sampleDocumentBlob({ code, docName: docName(code, type, lang), customerId: String(up.customer_id), business: (p?.legal_name as string) ?? null, person: (p?.full_name as string) ?? null,
+    country: (p?.country_incorporated as string) ?? null, issued: s.issued ?? null, expires: s.expires ?? null, blurred: s.blurred, lang });
+}
+async function readFile(path: string): Promise<Blob | null> {
+  const found = files.get(path) ?? await fileStore<Blob>("readonly", (s) => s.get(path)) ?? await seededFile(path);
+  if (found) files.set(path, found);
+  return found;
+}
 const storage = {
   from(_bucket: string) {
     return {
-      async upload(path: string, file: Blob) { files.set(path, file); return { data: { path }, error: null }; },
-      async createSignedUrl(path: string) { const f = files.get(path); return { data: { signedUrl: f ? URL.createObjectURL(f) : PLACEHOLDER }, error: null }; },
-      async remove(paths: string[]) { paths.forEach((p) => files.delete(p)); return { data: [], error: null }; },
-      async download(path: string) { const f = files.get(path); return f ? { data: f, error: null } : { data: null, error: { message: "Not found" } }; },
+      async upload(path: string, file: Blob) { files.set(path, file); await fileStore("readwrite", (s) => s.put(file, path)); return { data: { path }, error: null }; },
+      async createSignedUrl(path: string) { const f = await readFile(path); return f ? { data: { signedUrl: URL.createObjectURL(f) }, error: null } : { data: null, error: { message: "Not found" } }; },
+      async remove(paths: string[]) { for (const p of paths) { files.delete(p); await fileStore("readwrite", (s) => s.delete(p)); } return { data: [], error: null }; },
+      async download(path: string) { const f = await readFile(path); return f ? { data: f, error: null } : { data: null, error: { message: "Not found" } }; },
     };
   },
 };

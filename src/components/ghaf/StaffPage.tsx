@@ -1,4 +1,4 @@
-import { Suspense, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link, useNavigate } from '@tanstack/react-router';
 import { useServerFn } from '@tanstack/react-start';
@@ -15,15 +15,15 @@ import { STAFF_STRINGS } from '@/lib/staff-i18n';
 import { DESK_STRINGS } from '@/lib/staff-desk-i18n';
 import { canOpenMasterData } from '@/lib/master-data';
 import { cn } from '@/lib/utils';
+import { NO_TICKET_FILTERS, TICKET_CHIPS, TICKET_TYPES, ticketFilters, ticketFilterSearch, type TicketChip, type TicketFilters } from '@/lib/staff-search';
+import { BackBar } from './BackBar';
 import { StaffInsights } from './StaffInsights';
 import { StaffCustomers } from './StaffCustomers';
 import { StaffMasterData, type MasterView } from './StaffMasterData';
 import { StaffCalendar, waitingCallCount } from './StaffCalendar';
 
 export type StaffTab = 'workspace' | 'tickets' | 'customers' | 'insights' | 'calendar' | 'master';
-export type TicketChip = 'open' | 'due' | 'new' | 'approval' | 'waiting' | 'closed';
 const TABS: StaffTab[] = ['workspace', 'tickets', 'customers', 'insights', 'calendar', 'master'];
-const CHIPS: TicketChip[] = ['open', 'due', 'new', 'approval', 'waiting', 'closed'];
 
 export function chipMatches(chip: TicketChip, t: TicketRow, due: Record<string, number>): boolean {
   if (chip === 'closed') return t.status === 'closed';
@@ -66,15 +66,26 @@ function StaffDesk({ actor, lang, initialCustomer }: { actor: StaffActor; lang: 
 
   const go = (next: StaffTab, extra: Record<string, string | undefined> = {}) => { setNotice(''); setActionError(null); void navigate({
     to: '/staff',
-    search: (prev) => ({ ...prev, tab: next === 'workspace' ? undefined : next, insights: next === 'insights' ? 'yes' : undefined, setup: undefined, md: undefined, customer: undefined, ...extra }),
+    search: (prev) => ({ ...prev, tab: next === 'workspace' ? undefined : next, insights: next === 'insights' ? 'yes' : undefined, setup: undefined, md: undefined, customer: undefined, ...NO_TICKET_FILTERS, ...extra }),
   }); };
-  const openTicket = (code: string) => void navigate({ to: '/staff/tickets/$ticketId', params: { ticketId: code } });
+  // Back on a page with nothing before it (a shared link): the customer list, or My Workspace.
+  const pageAbove = () => void navigate({ to: '/staff', search: tab === 'customers' && initialCustomer ? { tab: 'customers' } : {}, replace: true });
+  const openTicket = (code: string) => void saveTyped().then(() => navigate({ to: '/staff/tickets/$ticketId', params: { ticketId: code } }));
 
-  const [chip, setChip] = useState<TicketChip>('open');
-  const [onlyMine, setOnlyMine] = useState(false);
-  const [q, setQ] = useState('');
-  const [typeFilter, setTypeFilter] = useState<'all' | TicketType>('all');
-  const [customerFilter, setCustomerFilter] = useState('all');
+  // The list's filters live in the address, so Back from a ticket returns to the same list.
+  const { chip, onlyMine, type: typeFilter, customer: customerFilter, q: addressQ } = ticketFilters(search);
+  const setFilters = (f: Partial<TicketFilters>) => void navigate({ to: '/staff', search: (prev) => ({ ...prev, ...ticketFilterSearch(f) }), replace: true, resetScroll: false });
+  // Typing filters at once; the address follows when the typing stops.
+  const [q, setQ] = useState(addressQ);
+  const typed = useRef(addressQ);
+  useEffect(() => { if (addressQ !== typed.current) { typed.current = addressQ; setQ(addressQ); } }, [addressQ]);
+  useEffect(() => {
+    if (tab !== 'tickets' || q.trim() === typed.current) return;
+    const timer = setTimeout(() => { typed.current = q.trim(); setFilters({ q }); }, 300);
+    return () => clearTimeout(timer);
+  }, [q, tab]);
+  // A ticket can be opened before the typing pause ends: save the words first.
+  const saveTyped = () => { if (tab === 'tickets' && q.trim() !== typed.current) { typed.current = q.trim(); return navigate({ to: '/staff', search: (prev) => ({ ...prev, ...ticketFilterSearch({ q }) }), replace: true, resetScroll: false }); } return Promise.resolve(); };
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
 
@@ -142,13 +153,13 @@ function StaffDesk({ actor, lang, initialCustomer }: { actor: StaffActor; lang: 
       <p className={cn('text-[0.75rem] text-muted-foreground', tone)}>{foot}</p>
     </button>
   );
-  const seeTickets = (c: TicketChip, my = false) => { setChip(c); setOnlyMine(my); go('tickets'); };
+  const seeTickets = (c: TicketChip, my = false) => go('tickets', ticketFilterSearch({ chip: c, onlyMine: my }));
   const loading = isPending ? <div className="space-y-3" aria-busy="true" aria-label={s.flags.loading}><Skeleton className="h-24 w-full rounded-3xl" /><Skeleton className="h-24 w-full rounded-3xl" /></div>
     : isError ? <div role="alert" className="rounded-3xl border border-border bg-card p-8 text-center text-sm text-destructive">{s.flags.error}</div> : null;
 
   const navItem = (key: StaffTab, label: string, badge?: string) => (
     <button key={key} type="button" onClick={() => go(key)} aria-current={tab === key ? 'page' : undefined}
-      className={cn('-mb-px inline-flex min-h-11 items-center gap-2 whitespace-nowrap border-b-2 px-4 text-sm font-semibold', tab === key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}>
+      className={cn('-mb-px inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 text-sm font-semibold', tab === key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}>
       {label}
       {badge && <span className="rounded-full bg-lime px-2 py-0.5 text-[0.6875rem] font-bold text-lime-foreground">{badge}</span>}
     </button>
@@ -170,9 +181,13 @@ function StaffDesk({ actor, lang, initialCustomer }: { actor: StaffActor; lang: 
           {navItem('customers', k.tabs.customers)}
           {navItem('insights', k.tabs.insights)}
           {navItem('calendar', k.tabs.calendar, callsWaiting ? k.cal.toConfirm(callsWaiting) : undefined)}
-          {showActivity && <Link to="/staff/activity-log" className="-mb-px inline-flex min-h-11 items-center whitespace-nowrap border-b-2 border-transparent px-4 text-sm font-semibold text-muted-foreground hover:text-foreground" data-testid="activity-log-link">{k.tabs.activity}</Link>}
+          {showActivity && <Link to="/staff/activity-log" className="-mb-px inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 border-transparent px-4 text-sm font-semibold text-muted-foreground hover:text-foreground" data-testid="activity-log-link">{k.tabs.activity}</Link>}
           {showMaster && navItem('master', k.tabs.master)}
         </nav>
+
+        {tab !== 'workspace' && (
+          <BackBar spaced={false} onBack={pageAbove} trail={[k.tabs.workspace, k.tabs[tab], ...(tab === 'customers' && initialCustomer ? [initialCustomer] : [])]} />
+        )}
 
         {actionError && <p role="alert" className="rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{actionError}</p>}
         {notice && !actionError && <p role="status" className="rounded-2xl bg-success/15 px-4 py-3 text-sm font-medium text-success">{notice}</p>}
@@ -210,8 +225,8 @@ function StaffDesk({ actor, lang, initialCustomer }: { actor: StaffActor; lang: 
           <div className="space-y-4" data-testid="tickets-tab">
             <section className="space-y-3 rounded-3xl border border-border bg-card p-4">
               <div className="flex flex-wrap items-center gap-2" role="group" aria-label={k.tabs.tickets}>
-                {CHIPS.map((c) => (
-                  <button key={c} type="button" aria-pressed={chip === c} onClick={() => setChip(c)} data-testid={`chip-${c}`}
+                {TICKET_CHIPS.map((c) => (
+                  <button key={c} type="button" aria-pressed={chip === c} onClick={() => setFilters({ chip: c })} data-testid={`chip-${c}`}
                     className={cn('inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold',
                       chip === c ? 'border-primary bg-primary text-primary-foreground' : 'border-border hover:bg-tint/60',
                       c === 'due' && chip !== c && dueCount > 0 && 'border-warning/70')}>
@@ -220,17 +235,17 @@ function StaffDesk({ actor, lang, initialCustomer }: { actor: StaffActor; lang: 
                   </button>
                 ))}
                 <label className="ms-auto inline-flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium">
-                  <input type="checkbox" className="size-4" checked={onlyMine} onChange={(e) => setOnlyMine(e.target.checked)} />{k.tk.onlyMine}
+                  <input type="checkbox" className="size-4" checked={onlyMine} onChange={(e) => setFilters({ onlyMine: e.target.checked })} />{k.tk.onlyMine}
                 </label>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={s.filters.search} aria-label={s.filters.search}
                   className="min-h-11 min-w-[12rem] flex-1 rounded-full border border-border bg-background px-4 py-2 text-sm" />
-                <select aria-label={s.cols.type} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as 'all' | TicketType)} className="min-h-11 rounded-full border border-border bg-background px-3 py-2 text-sm">
+                <select aria-label={s.cols.type} value={typeFilter} onChange={(e) => setFilters({ type: e.target.value as 'all' | TicketType })} className="min-h-11 rounded-full border border-border bg-background px-3 py-2 text-sm">
                   <option value="all">{s.filters.allTypes}</option>
-                  {(Object.keys(s.types) as TicketType[]).map((tp) => <option key={tp} value={tp}>{s.types[tp]}</option>)}
+                  {TICKET_TYPES.map((tp) => <option key={tp} value={tp}>{s.types[tp]}</option>)}
                 </select>
-                <select aria-label={s.cols.customer} value={customerFilter} onChange={(e) => setCustomerFilter(e.target.value)} className="min-h-11 max-w-[16rem] rounded-full border border-border bg-background px-3 py-2 text-sm">
+                <select aria-label={s.cols.customer} value={customerFilter} onChange={(e) => setFilters({ customer: e.target.value })} className="min-h-11 max-w-[16rem] rounded-full border border-border bg-background px-3 py-2 text-sm">
                   <option value="all">{s.filters.allCustomers}</option>
                   {(data?.customerIds ?? REVIEW_CUSTOMER_IDS).map((id) => <option key={id} value={id}>{customerNames[id] ? `${customerNames[id]} · ${id}` : id}</option>)}
                 </select>
@@ -248,7 +263,7 @@ function StaffDesk({ actor, lang, initialCustomer }: { actor: StaffActor; lang: 
         )}
 
         {tab === 'calendar' && <StaffCalendar actor={actor} lang={lang} />}
-        {tab === 'insights' && <Suspense fallback={<Skeleton className="h-48 w-full rounded-3xl" />}><StaffInsights /></Suspense>}
+        {tab === 'insights' && <StaffInsights />}
 
         {tab === 'master' && showMaster && (
           <StaffMasterData actor={actor} view={masterView}

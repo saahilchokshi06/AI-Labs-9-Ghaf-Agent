@@ -76,7 +76,7 @@ export async function buildCustomerReview(customerId: string): Promise<CustomerR
       document_type: prior?.document_type ?? rule?.document_type ?? item.code,
       ghaf_holds_document: prior?.ghaf_holds_document ?? "No",
       held_still_valid_and_current_at_review: prior?.held_still_valid_and_current_at_review ?? "No",
-      why_not_valid_or_current: prior?.why_not_valid_or_current ?? (prior ? null : "Needed for your business (Doc07 s3)"),
+      why_not_valid_or_current: prior?.why_not_valid_or_current ?? (prior ? null : "Needed for your business"),
       rule: rule ? { valid_rule: rule.valid_rule, issued_within: rule.issued_within } : null,
       slots: item.count,
       ...(request ? { extraRequest: request } : {}),

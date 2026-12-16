@@ -8,6 +8,28 @@ export function defaultInsightsDates(now: string) {
   const from = new Date(`${day}T00:00:00Z`); from.setUTCDate(from.getUTCDate()-29);
   return { from: from.toISOString().slice(0,10), to: day };
 }
+/** Before this day there is no data. It also stops a half-typed year (0202) from asking for 1,800 years of weeks. */
+export const INSIGHTS_FIRST_DAY = '2020-01-01';
+/** 'order': the start is after the end. 'day': not a real day, or before the first day. */
+export type RangeProblem = 'order' | 'day' | null;
+export function rangeProblem(from: string, to: string): RangeProblem {
+  if (![from, to].every((d) => isoDay.safeParse(d).success && d >= INSIGHTS_FIRST_DAY)) return 'day';
+  return from > to ? 'order' : null;
+}
+/**
+ * The address can hold anything. This gives filters the server always takes: dates with a problem fall back to the last 30 days,
+ * and the screen says so beside the field.
+ */
+export function insightsFromSearch(s: { insightsFrom?: string | undefined; insightsTo?: string | undefined; insightsDoc?: string | undefined; insightsType?: string | undefined }, now: string): { filters: Required<InsightsFilters>; typed: { from: string; to: string }; problem: RangeProblem } {
+  const defaults = defaultInsightsDates(now);
+  const typed = { from: s.insightsFrom ?? defaults.from, to: s.insightsTo ?? defaults.to };
+  const problem = rangeProblem(typed.from, typed.to);
+  return {
+    typed, problem,
+    filters: { ...(problem ? defaults : typed), document: /^[A-Z]{2,3}$/.test(s.insightsDoc ?? '') ? s.insightsDoc! : '',
+      type: (TREND_TYPES as readonly string[]).includes(s.insightsType ?? '') ? (s.insightsType as (typeof TREND_TYPES)[number]) : '' },
+  };
+}
 export function ratioPercent(n: number, d: number): number | null { return d > 0 ? Math.round(n/d*100) : null; }
 export function ageBucket(days: number): string { return days<=1?'0–1':days<=3?'2–3':days<=7?'4–7':'8+'; }
 export function medianDays(days: number[]): number | null { const sorted=days.filter(d=>d>=0&&Number.isFinite(d)).sort((a,b)=>a-b); const middle=Math.floor(sorted.length/2); return sorted.length ? (sorted.length%2 ? sorted[middle] ?? null : ((sorted[middle-1]??0)+(sorted[middle]??0))/2) : null; }
@@ -45,6 +67,7 @@ export interface TrendsData {
   weeks: { start: string; counts: Record<(typeof TREND_TYPES)[number], number> }[];
   heat: number[][]; // [day index in HEAT_DAYS][hour bucket]
   closedBy: { id: string; value: number }[];
+  statuses: { key: string; value: number }[]; // where the tickets opened in the period are now, closed ones too
 }
 /** Monday of the Dubai week that holds `iso`, as YYYY-MM-DD. */
 export function dubaiWeekStart(iso: string): string {
@@ -65,10 +88,12 @@ export function ticketTrends(
   }
   const heat = HEAT_DAYS.map(() => HEAT_HOURS.map(() => 0));
   const closed = new Map<string, number>();
+  const statuses = new Map<string, number>();
   for (const r of rows) {
     const local = new Date(Date.parse(r.registered_at) + 4 * 3_600_000);
     const day = local.toISOString().slice(0, 10);
     if (day >= from && day <= to) {
+      statuses.set(r.status, (statuses.get(r.status) ?? 0) + 1);
       const wk = weeks.get(dubaiWeekStart(r.registered_at));
       if (wk && (TREND_TYPES as readonly string[]).includes(r.ticket_type)) wk[r.ticket_type as (typeof TREND_TYPES)[number]] += 1;
       const row = heat[HEAT_DAYS.indexOf(local.getUTCDay() as (typeof HEAT_DAYS)[number])];
@@ -82,6 +107,7 @@ export function ticketTrends(
   return {
     weeks: [...weeks.entries()].map(([start, counts]) => ({ start, counts })),
     heat,
+    statuses: [...statuses.entries()].map(([key, value]) => ({ key, value })).sort((a, b) => a.key.localeCompare(b.key)),
     closedBy: [...closed.entries()].map(([id, value]) => ({ id, value })).sort((a, b) => b.value - a.value || a.id.localeCompare(b.id)),
   };
 }

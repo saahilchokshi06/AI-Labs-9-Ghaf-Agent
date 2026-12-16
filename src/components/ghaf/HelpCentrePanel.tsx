@@ -3,7 +3,6 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Button } from "@/components/ui/button";
 import { useAppState } from "./app-state";
 import { BookCallButton } from "./BookCallDialog";
-import { SourcesToggle } from "./SourcesToggle";
 
 export function HelpCentrePanel({ total, sent, held, onPerson }: { total: number; sent: number; held: number; onPerson: () => void }) {
   const { t } = useAppState();
@@ -25,7 +24,6 @@ export function HelpCentrePanel({ total, sent, held, onPerson }: { total: number
             </AccordionItem>
           ))}
         </Accordion>
-        <SourcesToggle sources={t.helpCentre.questions.map((q) => q.source)} />
       </section>
       <div className="space-y-4 rounded-3xl border border-border bg-card p-6">
         <p className="font-medium">{t.helpCentre.notHere}</p>

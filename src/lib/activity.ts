@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { AppRole } from './accounts';
 
 // Client-safe Activity log rules. Rows are written and read only on the server.
-export const ACTIVITY_ACTIONS = ['open_ticket', 'run_checks', 'ask_ai', 'take', 'send_for_approval', 'ask_customer', 'approve', 'return', 'view_log_denied', 'download_csv', 'assign', 'add_document_type', 'undo_document_type', 'create_user', 'confirm_call', 'suggest_call_time', 'add_note', 'draft_email', 'log_call'] as const;
+export const ACTIVITY_ACTIONS = ['open_ticket', 'run_checks', 'ask_ai', 'take', 'send_for_approval', 'ask_customer', 'approve', 'return', 'view_log_denied', 'download_csv', 'assign', 'add_document_type', 'undo_document_type', 'create_user', 'confirm_call', 'suggest_call_time', 'add_note', 'draft_email', 'log_call', 'switch_ai'] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 
 /** Only compliance and senior compliance officers may open the Activity log. */

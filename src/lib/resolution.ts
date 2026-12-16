@@ -1,4 +1,5 @@
 // Ticket resolution rules (Doc07 s7) and customer message templates. Pure and client-safe; the server re-checks everything.
+import { format, parseISO, subMonths } from 'date-fns';
 import { z } from 'zod';
 import type { StaffRole, TicketRow, TicketStatus } from './staff';
 
@@ -33,7 +34,7 @@ export const asksCustomer = (o: Outcome) => o === 'ask_new_file';
 /** A written reason is required. */
 export const needsNote = (o: Outcome) => o === 'allow_exception' || o === 'deny_exception';
 
-type TicketLike = Pick<TicketRow, 'ticket_type' | 'status' | 'assigned_to' | 'taken_by'>;
+type TicketLike = Pick<TicketRow, 'ticket_type' | 'status' | 'assigned_to' | 'taken_by'> & { document_code?: string | null };
 
 export function outcomesFor(actor: { id: string; role: StaffRole }, ticket: TicketLike): Outcome[] {
   return ROLE_OUTCOMES[actor.role].filter((o) => canResolve(actor, ticket, o).allowed);
@@ -41,6 +42,8 @@ export function outcomesFor(actor: { id: string; role: StaffRole }, ticket: Tick
 
 export function canResolve(actor: { id: string; role: StaffRole }, ticket: TicketLike, outcome: Outcome): { allowed: true } | { allowed: false; reason: string } {
   if (!ROLE_OUTCOMES[actor.role].includes(outcome)) return { allowed: false, reason: 'Your role cannot use this outcome (Doc07 s7).' };
+  if (ticket.ticket_type === 'callback') return { allowed: false, reason: 'A call is confirmed, moved or marked as done. It has no document outcome.' };
+  if (outcome === 'ask_new_file' && ticket.document_code === null) return { allowed: false, reason: 'This ticket is not about a document.' };
   if (actor.role === 'service_officer') {
     if (ticket.ticket_type === 'exception') return { allowed: false, reason: 'Exceptions go to a senior compliance officer.' };
     if (ticket.assigned_to !== actor.id) return { allowed: false, reason: 'Take the ticket before acting on it.' };
@@ -60,7 +63,7 @@ export function canResolve(actor: { id: string; role: StaffRole }, ticket: Ticke
 }
 
 export function canRelease(actor: { id: string; role: StaffRole }, ticket: TicketLike): boolean {
-  return actor.role === 'service_officer' && ticket.assigned_to === actor.id && (ticket.status === 'in_progress' || ticket.status === 'returned');
+  return actor.role === 'service_officer' && ticket.ticket_type !== 'callback' && ticket.assigned_to === actor.id && (ticket.status === 'in_progress' || ticket.status === 'returned');
 }
 
 export const resolveSchema = z.object({
@@ -100,9 +103,8 @@ function fmtDate(iso: string, lang: 'en' | 'ar'): string {
 export function issuedCutoff(issuedWithin: string | null | undefined, today: string): string | null {
   const m = (issuedWithin ?? '').match(/^(\d+) months/);
   if (!m) return null;
-  const d = new Date(`${today}T00:00:00Z`);
-  d.setUTCMonth(d.getUTCMonth() - Number(m[1]));
-  return d.toISOString().slice(0, 10);
+  // Same month maths as the document check: 31 May minus 3 months is 28 Feb, not 3 Mar.
+  return format(subMonths(parseISO(today), Number(m[1])), 'yyyy-MM-dd');
 }
 
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
@@ -116,7 +118,7 @@ export function messageTemplate(reason: ReasonKey, lang: 'en' | 'ar', ctx: { doc
     switch (reason) {
       case 'unreadable': return `${d} غير واضح. أرسل نسخة واضحة.`;
       case 'pages_missing': return `صفحات من ${d} ناقصة. أرسل كل الصفحات.`;
-      case 'issued_too_long_ago': return cut ? `${d} قديم جدًا. أرسل نسخة مؤرخة بعد ${cut}.` : `${d} قديم جدًا. أرسل نسخة أحدث.`;
+      case 'issued_too_long_ago': return cut ? `${d} قديم جدًا. أرسل نسخة مؤرخة في ${cut} أو بعده.` : `${d} قديم جدًا. أرسل نسخة أحدث.`;
       case 'expired': return `انتهت صلاحية ${d}. أرسل النسخة المجددة.`;
       case 'wrong_document': return `هذا ليس ${d}. أرسل ${d}.`;
       case 'name_differs': return `الاسم في ${d} يختلف عن الاسم القانوني. أرسل نسخة بالاسم القانوني.`;
@@ -128,7 +130,7 @@ export function messageTemplate(reason: ReasonKey, lang: 'en' | 'ar', ctx: { doc
   switch (reason) {
     case 'unreadable': return `${D} is not clear. Send a clear copy.`;
     case 'pages_missing': return `${D} has missing pages. Send all pages.`;
-    case 'issued_too_long_ago': return cut ? `${D} too old. Send one dated after ${cut}.` : `${D} too old. Send a newer one.`;
+    case 'issued_too_long_ago': return cut ? `${D} too old. Send one dated ${cut} or later.` : `${D} too old. Send a newer one.`;
     case 'expired': return `${D} expired. Send the renewed one.`;
     case 'wrong_document': return `This is not your ${d}. Send your ${d}.`;
     case 'name_differs': return `Name on ${d} differs from your legal name. Send one with the legal name.`;

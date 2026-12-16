@@ -56,8 +56,9 @@ export interface CheckResult {
 }
 export interface Evaluation { outcome: CheckOutcome; ruleFailed: string | null; cutoffDate: string | null }
 export type FutureDateScope = 'issue-only' | 'expiry-and-issue' | 'all';
-// Clarified scope: future expiry and issue dates go to a person; tenancy end dates do not.
-export const FUTURE_DATE_SCOPE: FutureDateScope = 'expiry-and-issue';
+// Doc07 s3: a document must not be expired, so a future expiry date is what we want (team decision, 16 Dec 2026).
+// Only an issue date in the future is unclear, and goes to a person.
+export const FUTURE_DATE_SCOPE: FutureDateScope = 'issue-only';
 export function evaluateDocument(rule: DocumentRule | null, answers: CheckAnswers, today: string, futureScope: FutureDateScope = FUTURE_DATE_SCOPE): Evaluation {
   const req = requirements(rule, answers);
   const result = (outcome: CheckOutcome, ruleFailed: string | null = null, cutoffDate: string | null = null): Evaluation => ({ outcome, ruleFailed, cutoffDate });

@@ -14,8 +14,9 @@ describe('document-check first-match rules', () => {
   it('hands over future issue dates before a No fix', () => {
     expect(evaluateDocument(issued, answers({ issueDate: '2026-12-10', confirmations: { auditor: 'no' } }), today).ruleFailed).toBe('future_date');
   });
-  it('hands over future expiry dates under the clarified scope', () => {
-    expect(evaluateDocument(expiry, answers({ expiryDate: '2026-12-10' }), today).outcome).toBe('person');
+  it('passes a document that has not expired (Doc07 s3), such as a passport to 2030', () => {
+    expect(evaluateDocument(expiry, answers({ expiryDate: '2026-12-10' }), today).outcome).toBe('passed');
+    expect(evaluateDocument(expiry, answers({ expiryDate: '2030-05-01' }), today).outcome).toBe('passed');
   });
   it('does not hand over a future tenancy end', () => {
     expect(evaluateDocument(rule('A tenancy contract must be in force', '3 months for a utility bill'), answers({ addressType: 'tenancy', tenancyEnd: '2027-01-01' }), today).outcome).toBe('passed');
@@ -26,11 +27,10 @@ describe('document-check first-match rules', () => {
   it('does not consider expiry today expired', () => {
     expect(evaluateDocument(expiry, answers({ expiryDate: today }), today).outcome).toBe('passed');
   });
-  it('requires 30 days for TL when evaluating the minimum-validity rule in isolation', () => {
+  it('trade license: 29 days left needs a fix, 30 days left passes', () => {
     const tl = rule('Not expired, with 30 days or more before it expires');
-    expect(evaluateDocument(tl, answers({ expiryDate: '2027-01-07' }), today, 'issue-only')).toEqual({ outcome: 'fix', ruleFailed: 'minimum_validity', cutoffDate: '2027-01-08' });
-    expect(evaluateDocument(tl, answers({ expiryDate: '2027-01-08' }), today, 'issue-only').outcome).toBe('passed');
-    expect(evaluateDocument(tl, answers({ expiryDate: '2027-01-08' }), today).outcome).toBe('person');
+    expect(evaluateDocument(tl, answers({ expiryDate: '2027-01-07' }), today)).toEqual({ outcome: 'fix', ruleFailed: 'minimum_validity', cutoffDate: '2027-01-08' });
+    expect(evaluateDocument(tl, answers({ expiryDate: '2027-01-08' }), today).outcome).toBe('passed');
   });
   it('uses 18 calendar months and includes the cutoff day', () => {
     expect(evaluateDocument(issued, { ...signed, issueDate: '2025-06-08' }, today)).toEqual({ outcome: 'fix', ruleFailed: 'issued_within', cutoffDate: '2025-06-09' });

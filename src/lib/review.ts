@@ -23,7 +23,14 @@ export function splitReview(rows: ReviewRow[]) {
   return { held: rows.filter(isHeld), toSend: rows.filter((r) => !isHeld(r)) };
 }
 
-/** Rule: a request for an exception or more time is handed to a person. */
+/**
+ * Rule: a request for an exception or more time is handed to a person.
+ * "later" and "deadline" count only with a wish to send later or to move the date: "What is the deadline?" is a question, not a request.
+ */
 export function isExceptionRequest(text: string) {
-  return /exception|more time|extension|extend|delay|postpone|deadline|later|استثناء|مهلة|وقت إضافي|تمديد|تأجيل/i.test(text);
+  const t = text.replace(/[\u064B-\u0652]/g, "");
+  return /\b(exceptions?|exempt(ion)?|extensions?|extend(ed|ing)?|delay(ed|ing)?|postpone(d|ment)?)\b|\b(more|extra|additional) time\b/i.test(t)
+    || /\b(send|submit|upload|provide|bring|deliver|finish|complete)\b[^.?!\n]{0,60}\b(later|(after|past) the deadline)\b/i.test(t)
+    || /\b(move|change|push|miss(ed)?|new|later|longer|another|different)\b[^.?!\n]{0,30}\bdeadline\b/i.test(t)
+    || /استثناء|(?<!ال)مهلة|وقت(ا)? [إا]ضافي|تمديد|ت[أا]جيل|(إرسال|ارسال|أرسل|ارسل|تقديم|أقدم|رفع|أرفع)[^.؟!\n]{0,60}لاحق/.test(t);
 }

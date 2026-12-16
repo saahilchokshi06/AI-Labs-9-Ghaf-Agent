@@ -93,7 +93,16 @@ function BusinessCustomerPage({ initialSection = 'overview' }: { initialSection?
   };
 
   const label = (x: Section) => (x === "profile" ? pf.nav : t.nav[x]);
-  const goOverview = () => { setSection("overview"); setSelectedDocument(null); void navigate({ to: "/review", search: { section: "overview", business: customerId } }); };
+  // The page above, when there is no page to go back to.
+  const goOverview = () => { setSection("overview"); setSelectedDocument(null); void navigate({ to: "/review", search: { section: "overview", business: customerId }, replace: true }); };
+  // Documents opened from the Overview stay on the same address, so Back returns to the Overview here.
+  const openedHere = section !== initialSection;
+  const [fromOverview, setFromOverview] = useState(false);
+  const selectDocument = (doc: string | null) => {
+    if (doc === null && fromOverview) setSection(initialSection);
+    setFromOverview(false);
+    setSelectedDocument(doc);
+  };
   const outstanding = Math.max(0, total - sent);
   const isActive = (s: Section) => section === s || (s === "vault" && section === "documents");
   const itemCls = (s: Section) => cn("flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-start text-sm font-semibold transition-colors",
@@ -127,7 +136,7 @@ function BusinessCustomerPage({ initialSection = 'overview' }: { initialSection?
     : isError ? <div className="grid place-items-center rounded-3xl border border-border bg-card py-16 text-center text-destructive">{t.loadError}</div>
     : empty ? <div className="grid place-items-center rounded-3xl border border-border bg-card py-24 text-center text-lg font-semibold">{t.noRows}</div>
     : null;
-  const chatProps = { toSend: total, sent, held, empty, locked: profileLocked, extraRequests };
+  const chatProps = { toSend: total, sent, held, empty, locked: profileLocked, extraRequests, officerMessages: (messagesQuery.data ?? []).map((m) => { const name = slots.find((s) => s.documentCode === m.documentCode)?.documentType; return { ...m, ...(name ? { documentName: name } : {}) }; }) };
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -152,7 +161,7 @@ function BusinessCustomerPage({ initialSection = 'overview' }: { initialSection?
 
         <main className="min-w-0 pb-24">
           {section !== "overview" && !selectedDocument && (
-            <BackBar trail={[t.nav.overview, label(section === "documents" ? "vault" : section)]} onBack={goOverview} />
+            <BackBar trail={[t.nav.overview, label(section === "documents" ? "vault" : section)]} inPage={openedHere} onBack={openedHere ? () => setSection(initialSection) : goOverview} />
           )}
           {handoverError && <p role="alert" className="mb-4 text-sm text-destructive">{t.handoverError}</p>}
           {section === "profile" ? (
@@ -165,7 +174,7 @@ function BusinessCustomerPage({ initialSection = 'overview' }: { initialSection?
                 <h1 className="text-3xl font-extrabold md:text-4xl">{t.vault.heading}</h1>
                 <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{t.vault.sub}</p>
               </header>}
-              {guard ?? <DocumentsPanel embedded rows={toSend} selected={selectedDocument} onSelect={setSelectedDocument} onBack={() => setSection("overview")} onPerson={onPerson} />}
+              {guard ?? <DocumentsPanel embedded rows={toSend} selected={selectedDocument} onSelect={selectDocument} onBack={() => setSection("overview")} onPerson={onPerson} />}
               {!selectedDocument && <VaultPanel embedded />}
             </div>
           ) : guard ? guard : section === "overview" ? (
@@ -181,15 +190,15 @@ function BusinessCustomerPage({ initialSection = 'overview' }: { initialSection?
               </div>
             )}
             <CustomerOverview total={total} sent={sent} step={step} toSend={toSend} heldDocs={heldRows} results={checkResults} slotOutcomes={slotOutcomes} inReview={inReview}
-              onUpload={(doc) => { setSelectedDocument(doc); setSection("documents"); window.scrollTo({ top: 0 }); }} onOpenVault={() => setSection("documents")} onPerson={onPerson} />
+              onUpload={(doc) => { setFromOverview(true); setSelectedDocument(doc); setSection("documents"); window.scrollTo({ top: 0 }); }} onOpenVault={() => setSection("documents")} onPerson={onPerson} />
             </>
           ) : (
-            <NextStepsPanel total={total} sent={sent} held={held} onPerson={onPerson} onChat={() => setChat("open")} />
+            <NextStepsPanel total={total} sent={sent} held={held} />
           )}
         </main>
       </div>
 
-      {chat === "closed" && <NabatLauncher onOpen={() => setChat("open")} />}
+      {chat === "closed" && <NabatLauncher onOpen={() => setChat("open")} messages={messagesQuery.data?.length ?? 0} />}
       {chat === "min" && (
         <div className="fixed bottom-5 end-5 z-40 flex w-[min(20rem,calc(100vw-2.5rem))] items-center gap-1 rounded-2xl bg-primary py-1.5 ps-4 pe-1.5 text-primary-foreground shadow-lg">
           <span className="min-w-0 flex-1 truncate text-sm font-semibold">{t.assistant} · {t.aiAssistant}</span>

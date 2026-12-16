@@ -22,16 +22,17 @@ export function NabatMark({ className = "h-10 w-11" }: { className?: string }) {
  * The one way into the assistant on every customer-facing page: fixed to the bottom corner
  * (bottom-left in Arabic), so it never scrolls away. Phones show the face only.
  */
-export function NabatLauncher({ onOpen }: { onOpen: () => void }) {
-  const { lang } = useAppState();
+export function NabatLauncher({ onOpen, messages = 0 }: { onOpen: () => void; messages?: number }) {
+  const { t, lang } = useAppState();
   const h = HOME_STRINGS[lang];
   return (
-    <button type="button" onClick={onOpen} aria-label={h.openNabat} data-testid="nabat-launcher"
+    <button type="button" onClick={onOpen} aria-label={messages ? `${h.openNabat}. ${t.officer.count(messages)}` : h.openNabat} data-testid="nabat-launcher"
       className="fixed bottom-5 end-5 z-40 flex items-center gap-3 rounded-2xl border border-border bg-card p-2 text-start text-foreground shadow-lg transition-transform hover:-translate-y-0.5 sm:pe-5">
       <NabatMark />
+      {messages > 0 && <span aria-hidden="true" data-testid="nabat-badge" className="absolute -end-1.5 -top-1.5 grid h-6 min-w-6 place-items-center rounded-full bg-gold px-1.5 text-[0.75rem] font-extrabold text-gold-foreground">{messages}</span>}
       <span className="hidden leading-tight sm:block">
         <span className="block font-bold">{h.bubbleTitle}</span>
-        <span className="block text-[0.8125rem] text-muted-foreground">{h.bubbleSub}</span>
+        <span className="block text-[0.8125rem] text-muted-foreground">{messages ? t.officer.count(messages) : h.bubbleSub}</span>
       </span>
     </button>
   );

@@ -320,7 +320,7 @@ export const assignTicket = createServerFn({ method: 'POST' })
     if (raw.merged_into) throw new Error('Open the canonical ticket.');
     const ticket = mapTicket(raw as unknown as Record<string, unknown>);
     const needed = assigneeRoleFor(ticket);
-    if (!needed) throw new Error('A closed ticket cannot be assigned.');
+    if (!needed) throw new Error('A closed ticket or a call cannot be assigned.');
     const staff = await readStaffAccounts();
     const target = staff.find((s) => s.id === data.assignee);
     if (!target || target.role !== needed) throw new Error('Pick someone whose role fits this ticket.');

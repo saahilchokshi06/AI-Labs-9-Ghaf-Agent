@@ -1,3 +1,5 @@
+import { ruleText } from './rule-text';
+import { docName } from './documents-i18n';
 
 export type Lang = "en" | "ar";
 
@@ -5,7 +7,6 @@ const en = {
   loading: "Loading your review…",
   loadError: "We could not load your review. Please try again.",
   bank: "Ghaf Bank",
-  prototype: "Interactive prototype",
   demoCustomer: "Demo customer",
   customer: "Customer",
   staff: "Staff",
@@ -15,7 +16,7 @@ const en = {
   largerText: "Larger text",
   darkMode: "Dark theme",
   lightMode: "Light theme",
-  sourcesLabel: "Where this comes from",
+  otherFixes: "Other common fixes",
   nav: { overview: "Overview", documents: "Documents", vault: "Vault", next: "Next steps", help: "Help centre" },
   helpCentre: {
     questions: [
@@ -38,7 +39,7 @@ const en = {
     ],
     source: "Source: Doc07 s6, s7",
     requestTitle: "Need more time, or an exception?",
-    requestText: "A person will review your request.",
+    requestText: "Book a call. A person will review your request.",
     requestSource: "Source: Doc07 s7",
     intro: "Four steps to finish your review. Select a step to see what happens.",
     stepOf: (n: number) => `Step ${n}`,
@@ -102,8 +103,6 @@ const en = {
     h === 0 ? `You have ${s} to send.` : `We already hold ${h} of your documents. You have ${s} to send.`,
   whoDecides: "A service officer checks each document you send. A compliance officer decides at the review.",
   noRows: "A person will help you with your review.",
-  srcLists: "Source: Doc07 s6; periodic_review",
-  srcRules: "Source: Doc07 s3; document_rules",
   chips: { what_to_send: "What do I send?", status: "Check my status", person: "Talk to a person" },
   placeholder: "Type a message…",
   send: "Send",
@@ -126,7 +125,6 @@ const en = {
   clockTitle: "72-hour clock",
   clockDueBy: (dt: string) => `Review due by ${dt}`,
   clockHoursLeft: (h: number) => h < 0 ? `${Math.abs(h)} working hours overdue` : `${h} working hours left`,
-  clockSource: "Source: Doc07 s4",
   reminderBannerApp: (n: number) => `You have ${n} documents to send.`,
   reminderBanner: (n: number) => `You have ${n} documents to send.`,
   reminderPrefsTitle: "Reminder preferences",
@@ -146,6 +144,12 @@ const en = {
   bookCallLang: "Call language",
   bookCallConfirm: "Confirm callback",
   bookCallBooked: (code: string, slot: string) => `Callback booked (${code}) for ${slot}. A service officer will call you.`,
+  officer: {
+    from: "Message from a service officer",
+    count: (n: number) => (n === 1 ? "1 message from a service officer" : `${n} messages from a service officer`),
+    reply: "A person wrote this. Nabat can't send a reply to them. Send the document, or book a call.",
+    open: "Open your Vault",
+  },
   call: {
     title: "Book a call",
     sub: "30 minutes with a Ghaf Bank staff member · Mon–Fri, 09:00–17:00 UAE time",
@@ -155,7 +159,10 @@ const en = {
     pickDay: "Pick a day first",
     freeTimes: (day: string) => `Free times on ${day}`,
     noTimes: "No free times left on this day. Please pick another day.",
+    noCalls: (day: string, holiday: string) => `No calls on ${day}: ${holiday}.`,
     taken: "taken",
+    justTaken: "That time was just taken. Please pick another.",
+    sameTime: "You already have a call at that time.",
     language: "Call language",
     attached: (progress: string) => `Your question and review progress (${progress}) go with the request, so you don't have to explain it again.`,
     request: (when: string) => `Request call · ${when}`,
@@ -186,9 +193,17 @@ const en = {
     sub: "Every document for your review in one place. Send what is still needed and see what Ghaf Bank already holds.",
     renewalTitle: "Documents we hold",
     gateTitle: "Verify with a one-time code",
-    gateBody: "Enter your work email to receive a 6-digit code. Then you can view and download the documents we hold, and see their renewal dates. Your email is not stored.",
-    emailPlaceholder: "name@company.ae",
-    sendCode: "Send one-time code",
+    demoTitle: "Open with your PIN",
+    gateBody: "Get a 6-digit code. Then you can view and download the documents we hold, and see their renewal dates.",
+    demoBody: "Open your vault to view and download the documents we hold, and see their renewal dates.",
+    demoPin: (pin: string) => `Demo: use PIN ${pin}. No email is sent.`,
+    pinLabel: "PIN",
+    sendCode: "Get a one-time code",
+    newCode: "Get a new code",
+    wrongCode: (left: number) => `That code is not right. You have ${left} ${left === 1 ? "try" : "tries"} left.`,
+    codeLocked: "That was 5 wrong tries. Get a new code to try again.",
+    codeExpired: "This code is no longer valid. Get a new code.",
+    logDemoPin: "Opened the vault with the demo PIN",
     codeLabel: "6-digit verification code",
     verifyBtn: "Open my vault",
     previewCodeNote: (code: string) => `Email preview (not sent): your one-time code is ${code}`,
@@ -226,7 +241,6 @@ const ar: Strings = {
   loading: "جارٍ تحميل مراجعتك…",
   loadError: "تعذّر تحميل مراجعتك. يرجى المحاولة مرة أخرى.",
   bank: "بنك الغاف",
-  prototype: "نموذج تفاعلي",
   demoCustomer: "عميل تجريبي",
   customer: "العميل",
   staff: "الموظفون",
@@ -236,7 +250,7 @@ const ar: Strings = {
   largerText: "نص أكبر",
   darkMode: "الوضع الداكن",
   lightMode: "الوضع الفاتح",
-  sourcesLabel: "مصدر هذه المعلومات",
+  otherFixes: "إصلاحات شائعة أخرى",
   nav: { overview: "نظرة عامة", documents: "المستندات", vault: "الخزنة", next: "الخطوات التالية", help: "مركز المساعدة" },
   helpCentre: {
     questions: [
@@ -259,7 +273,7 @@ const ar: Strings = {
     ],
     source: "المصدر: Doc07 s6, s7",
     requestTitle: "هل تحتاج إلى مزيد من الوقت أو استثناء؟",
-    requestText: "سيراجع شخص طلبك.",
+    requestText: "احجز مكالمة. سيراجع شخص طلبك.",
     requestSource: "المصدر: Doc07 s7",
     intro: "أربع خطوات لإكمال مراجعتك. اختر خطوة لترى ما يحدث فيها.",
     stepOf: (n: number) => `الخطوة ${n}`,
@@ -322,8 +336,6 @@ const ar: Strings = {
   second: (h, s) => (h === 0 ? `لديك ${s} للإرسال.` : `لدينا بالفعل ${h} من مستنداتك. لديك ${s} للإرسال.`),
   whoDecides: "يفحص موظف الخدمة كل مستند ترسله. ويتخذ موظف الامتثال القرار عند المراجعة.",
   noRows: "سيساعدك شخص في مراجعتك.",
-  srcLists: "المصدر: Doc07 s6؛ periodic_review",
-  srcRules: "المصدر: Doc07 s3؛ document_rules",
   chips: { what_to_send: "ماذا أرسل؟", status: "تحقق من حالتي", person: "التحدث إلى شخص" },
   placeholder: "اكتب رسالة…",
   send: "إرسال",
@@ -346,7 +358,6 @@ const ar: Strings = {
   clockTitle: "مهلة 72 ساعة عمل",
   clockDueBy: (dt: string) => `المراجعة مستحقة بحلول ${dt}`,
   clockHoursLeft: (h: number) => h < 0 ? `متأخرة بمقدار ${Math.abs(h)} ساعة عمل` : `متبقي ${h} ساعة عمل`,
-  clockSource: "المصدر: Doc07 s4",
   reminderBannerApp: (n: number) => `لديك ${n} مستندات للإرسال.`,
   reminderBanner: (n: number) => `لديك ${n} مستندات للإرسال.`,
   reminderPrefsTitle: "تفضيلات التذكير",
@@ -366,6 +377,12 @@ const ar: Strings = {
   bookCallLang: "لغة المكالمة",
   bookCallConfirm: "تأكيد المكالمة",
   bookCallBooked: (code: string, slot: string) => `تم حجز المكالمة (${code}) في ${slot}. سيتصل بك موظف الخدمة.`,
+  officer: {
+    from: "رسالة من موظف الخدمة",
+    count: (n: number) => (n === 1 ? "رسالة واحدة من موظف الخدمة" : `رسائل من موظف الخدمة: ${n}`),
+    reply: "كتب هذه الرسالة شخص. لا يستطيع نبات إرسال ردّك إليه. أرسل المستند أو احجز مكالمة.",
+    open: "افتح خزنتك",
+  },
   call: {
     title: "حجز مكالمة",
     sub: "30 دقيقة مع أحد موظفي بنك الغاف · من الاثنين إلى الجمعة، 09:00–17:00 بتوقيت الإمارات",
@@ -375,7 +392,10 @@ const ar: Strings = {
     pickDay: "اختر يوماً أولاً",
     freeTimes: (day: string) => `الأوقات المتاحة يوم ${day}`,
     noTimes: "لا توجد أوقات متاحة في هذا اليوم. يرجى اختيار يوم آخر.",
+    noCalls: (day: string, holiday: string) => `لا مكالمات يوم ${day}: ${holiday}.`,
     taken: "محجوز",
+    justTaken: "حُجز هذا الوقت للتو. يرجى اختيار وقت آخر.",
+    sameTime: "لديك مكالمة في هذا الوقت بالفعل.",
     language: "لغة المكالمة",
     attached: (progress: string) => `يُرفق سؤالك وتقدّم مراجعتك (${progress}) بالطلب، فلا تحتاج إلى الشرح مرة أخرى.`,
     request: (when: string) => `طلب مكالمة · ${when}`,
@@ -406,9 +426,17 @@ const ar: Strings = {
     sub: "كل مستندات مراجعتك في مكان واحد. أرسل ما زال مطلوباً واطّلع على ما يحتفظ به بنك الغاف.",
     renewalTitle: "المستندات التي نحتفظ بها",
     gateTitle: "تحقق برمز لمرة واحدة",
-    gateBody: "أدخل بريد العمل لتلقي رمز من 6 أرقام. بعدها يمكنك عرض المستندات التي نحتفظ بها وتنزيلها، ومعرفة مواعيد تجديدها. لا يتم حفظ بريدك الإلكتروني.",
-    emailPlaceholder: "name@company.ae",
-    sendCode: "إرسال رمز لمرة واحدة",
+    demoTitle: "افتح بالرقم السري",
+    gateBody: "احصل على رمز من 6 أرقام. بعدها يمكنك عرض المستندات التي نحتفظ بها وتنزيلها، ومعرفة مواعيد تجديدها.",
+    demoBody: "افتح خزنتك لعرض المستندات التي نحتفظ بها وتنزيلها، ومعرفة مواعيد تجديدها.",
+    demoPin: (pin: string) => `نسخة تجريبية: استخدم الرقم السري ${pin}. لا يُرسل أي بريد إلكتروني.`,
+    pinLabel: "الرقم السري",
+    sendCode: "الحصول على رمز لمرة واحدة",
+    newCode: "الحصول على رمز جديد",
+    wrongCode: (left: number) => `الرمز غير صحيح. المحاولات المتبقية: ${left}.`,
+    codeLocked: "هذه 5 محاولات خاطئة. احصل على رمز جديد للمحاولة مرة أخرى.",
+    codeExpired: "لم يعد هذا الرمز صالحاً. احصل على رمز جديد.",
+    logDemoPin: "فُتحت الخزنة بالرقم السري التجريبي",
     codeLabel: "رمز التحقق من 6 أرقام",
     verifyBtn: "فتح خزنتي",
     previewCodeNote: (code: string) => `معاينة البريد (لم يُرسل): رمزك لمرة واحدة هو ${code}`,
@@ -470,6 +498,8 @@ export const CHECK_STRINGS = {
       amendments: 'Does it include all amendments?', signed: 'Is it signed?', operators: 'Does it name each person who may operate the account?',
       owners: 'Does it show every owner of 25% or more?', ownerSignature: 'Is it signed by an owner or director?',
     },
+    /** What is wrong with the date, in plain words. The rule text alone ("Not expired") reads as if the document were fine. */
+    why: { expired: 'This document has expired', minimum_validity: 'This document expires too soon', issued_within: 'This document was issued too long ago', tenancy_ended: 'This tenancy contract has ended' } as Record<string, string>,
     fixes: {
       expired: (d: string) => `Please send one that expires on or after ${d}.`,
       minimum_validity: (d: string) => `Please send one with 30 days or more left, expiring on or after ${d}.`,
@@ -506,6 +536,7 @@ export const CHECK_STRINGS = {
       amendments: 'هل يتضمن جميع التعديلات؟', signed: 'هل هو موقّع؟', operators: 'هل يذكر كل شخص يمكنه تشغيل الحساب؟',
       owners: 'هل يذكر كل مالك لحصة 25% أو أكثر؟', ownerSignature: 'هل وقّعه مالك أو مدير؟',
     },
+    why: { expired: 'انتهت صلاحية هذا المستند', minimum_validity: 'تنتهي صلاحية هذا المستند قريباً جداً', issued_within: 'صدر هذا المستند منذ مدة طويلة', tenancy_ended: 'انتهى عقد الإيجار هذا' } as Record<string, string>,
     fixes: {
       expired: (d: string) => `يرجى إرسال مستند ينتهي في ${d} أو بعده.`,
       minimum_validity: (d: string) => `يرجى إرسال مستند تبقى له 30 يوماً أو أكثر، وينتهي في ${d} أو بعده.`,
@@ -520,12 +551,12 @@ export const CHECK_STRINGS = {
 export function documentMessage(result: import('./document-check').CheckResult, lang: Lang): string {
   const c = CHECK_STRINGS[lang];
   if (result.outcome === 'person') return c.states.person;
-  if (result.outcome === 'passed') return c.received(result.documentType);
+  if (result.outcome === 'passed') return c.received(docName(result.documentCode, result.documentType, lang));
   const d = result.cutoffDate ? new Intl.DateTimeFormat(lang === 'ar' ? 'ar-AE-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${result.cutoffDate}T00:00:00Z`)) : '';
   const key = result.ruleFailed;
   const next = key === 'expired' ? c.fixes.expired(d) : key === 'minimum_validity' ? c.fixes.minimum_validity(d) :
     key === 'issued_within' ? c.fixes.issued_within(d) : key === 'tenancy_ended' ? c.fixes.tenancy_ended(d) :
     key === 'translation' ? c.fixes.translation : c.fixes.condition;
-  const rule = key === 'issued_within' ? result.rule?.issued_within : key === 'translation' ? '' : result.rule?.valid_rule;
+  const rule = c.why[key ?? ''] ?? (key === 'translation' ? '' : ruleText(result.rule?.valid_rule, lang));
   return `${c.states.fix}. ${rule ?? ''}${rule ? '. ' : ''}${next}`;
 }
