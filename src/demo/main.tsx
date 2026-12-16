@@ -30,7 +30,7 @@ const router = createRouter({
 function DemoBadge() {
   const [open, setOpen] = useState(false);
   return (
-    <div className="fixed bottom-28 start-3 z-[60] max-w-[calc(100vw-2rem)] text-sm sm:bottom-4 sm:start-4">
+    <div className="fixed bottom-28 start-3 z-[60] max-w-[calc(100vw-2rem)] text-sm sm:bottom-24 sm:start-4">
       {open ? (
         <div role="dialog" aria-label="About this demo" className="w-80 max-w-full rounded-2xl border border-border bg-card p-4 shadow-xl">
           <p className="font-semibold">Demo preview</p>

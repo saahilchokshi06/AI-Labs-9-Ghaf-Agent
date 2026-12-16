@@ -5,7 +5,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { addDays, CALL_TIMES, formatDay, formatSlot, isBookableSlot, isWorkingDay, mondayOf, slotAt, slotParts, uaeDay, weekdayOf } from '@/lib/callback-slots';
+import { addDays, CALL_TIMES, formatDay, formatSlot, freeTimesFor, mondayOf, slotParts, uaeDay, weekdayOf } from '@/lib/callback-slots';
 import { confirmCall, getCallCalendar, suggestCallTime, type StaffCall } from '@/lib/callbacks.functions';
 import { DESK_STRINGS } from '@/lib/staff-desk-i18n';
 import type { StaffActor } from '@/lib/staff';
@@ -18,24 +18,6 @@ function requestList(calls: StaffCall[]): StaffCall[] {
   const rank = (c: StaffCall) => (c.status === 'new' ? 0 : 1);
   return calls.filter((c) => c.status === 'new' || c.status === 'waiting_on_customer')
     .sort((a, b) => rank(a) - rank(b) || a.registered_at.localeCompare(b.registered_at));
-}
-
-/** The staff member's own free times, from the requested day on (or today), for "Suggest another time". Never the call's own time. */
-function freeTimesFor(actorId: string, calls: StaffCall[], staff: number, from: string, now: Date, skip: string | null, limit = 6): string[] {
-  const busy = new Set(calls.filter((c) => c.assigned_to === actorId).map((c) => c.callback_slot));
-  const count = new Map<string, number>();
-  for (const c of calls) if (c.callback_slot) count.set(c.callback_slot, (count.get(c.callback_slot) ?? 0) + 1);
-  const out: string[] = [];
-  for (let i = 0; i < 21 && out.length < limit; i++) {
-    const day = addDays(from, i);
-    if (!isWorkingDay(day)) continue;
-    for (const time of CALL_TIMES) {
-      const s = slotAt(day, time);
-      if (s !== skip && isBookableSlot(s, now) && !busy.has(s) && (count.get(s) ?? 0) < Math.max(1, staff)) out.push(s);
-      if (out.length >= limit) break;
-    }
-  }
-  return out;
 }
 
 export function StaffCalendar({ actor, lang }: { actor: StaffActor; lang: 'en' | 'ar' }) {

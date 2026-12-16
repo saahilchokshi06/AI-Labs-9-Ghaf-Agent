@@ -47,7 +47,7 @@ const vaultDocInput = (d: unknown) =>
 /** The file behind a held document, or 'sample' when Ghaf holds it but this prototype has no copy of the file. */
 export type VaultPreview =
   | { kind: 'file'; url: string; mimeType: string; fileName: string; logged: VaultAccessEntry }
-  | { kind: 'sample'; logged: VaultAccessEntry };
+  | { kind: 'sample'; business: string | null; person: string | null; issued: string | null; logged: VaultAccessEntry };
 
 /** Open one held document. Needs a verified vault code; every view is logged. */
 export const getVaultDocumentPreview = createServerFn({ method: 'POST' })
@@ -57,7 +57,7 @@ export const getVaultDocumentPreview = createServerFn({ method: 'POST' })
     const { requireCustomer } = await import('./viewer.server'); await requireCustomer(context, data.customerId);
     await requireOpenVault(data.customerId, data.challengeId);
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
-    const { data: held } = await supabaseAdmin.from('periodic_review').select('document_code')
+    const { data: held } = await supabaseAdmin.from('periodic_review').select('document_code, held_issue_date')
       .eq('customer_id', data.customerId).eq('document_code', data.documentCode).eq('ghaf_holds_document', 'Yes').limit(1);
     if (!held?.length) throw new Error('This document is not in your vault.');
     const { buildDocumentSlots, signedPreviewUrl } = await import('./documents.server');
@@ -65,7 +65,11 @@ export const getVaultDocumentPreview = createServerFn({ method: 'POST' })
     const latest = slots.find((s) => s.documentCode === data.documentCode && s.latest)?.latest;
     const row = latest ? history.find((h) => h.id === latest.id) : undefined;
     const logged = await logVaultAccess(data.customerId, `view:${data.documentCode}`);
-    if (!latest || !row) return { kind: 'sample', logged };
+    if (!latest || !row) {
+      const { loadProfile } = await import('./review.server');
+      const profile = await loadProfile(data.customerId);
+      return { kind: 'sample', business: profile?.legal_name ?? null, person: profile?.full_name ?? null, issued: held[0]?.held_issue_date ?? null, logged };
+    }
     return { kind: 'file', url: await signedPreviewUrl(row.file_path), mimeType: row.mime_type, fileName: row.file_name, logged };
   });
 

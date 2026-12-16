@@ -22,9 +22,9 @@ export function actorFromViewer(viewer: { accountId: string; role: string } | nu
 export function canAssign(actor: { role: StaffRole }): boolean {
   return actor.role === 'compliance_officer' || actor.role === 'senior_compliance_officer';
 }
-/** The role a ticket can be assigned to, from where it is in the flow. Closed tickets are not assigned. */
+/** The role a ticket can be assigned to, from where it is in the flow. Closed tickets are not assigned; a call belongs to whoever confirms it. */
 export function assigneeRoleFor(ticket: Pick<TicketRow, 'ticket_type' | 'status'>): StaffRole | null {
-  if (ticket.status === 'closed') return null;
+  if (ticket.status === 'closed' || ticket.ticket_type === 'callback') return null;
   if (ticket.ticket_type === 'exception' || ticket.status === 'awaiting_senior') return 'senior_compliance_officer';
   if (ticket.status === 'awaiting_compliance') return 'compliance_officer';
   return 'service_officer';
@@ -143,6 +143,7 @@ export function canPerformAction(
   if (action === 'take') {
     if (actor.role !== 'service_officer') return { allowed: false, reason: 'Only a service officer can take a ticket.' };
     if (ticket.ticket_type === 'exception') return { allowed: false, reason: 'Exception tickets go to a senior compliance officer.' };
+    if (ticket.ticket_type === 'callback') return { allowed: false, reason: 'Confirm the call instead of taking it.' };
     if (ticket.status !== 'new') return { allowed: false, reason: 'Only New tickets can be taken.' };
     return { allowed: true };
   }

@@ -1,7 +1,7 @@
 """Builds src/demo/seed-data.json for the demo (GitHub Pages) build.
 
 Reads only the course data the live app was seeded from: Doc07 rules, eligibility lists,
-and the periodic_review rows of the four review customers. Everything else in the demo
+and the periodic_review rows of the review customers below. Everything else in the demo
 (profiles, names, tickets) is sample data written in src/demo/seed.ts.
 
 Usage: python scripts/build-demo-seed.py <path to the Ghaf_Agent9 data folder>
@@ -11,7 +11,11 @@ import json
 import sys
 from pathlib import Path
 
-REVIEW_IDS = {"CU-00442", "CU-00435", "CU-01441", "CU-00436"}
+REVIEW_IDS = {
+    "CU-00442", "CU-00435", "CU-01441", "CU-00436",  # can sign in
+    # More customers for the staff desk: each one really has documents to send in periodic_review.
+    "CU-00438", "CU-00440", "CU-00443", "CU-00447", "CU-00462", "CU-00865", "CU-00874", "CU-01432",
+}
 IMPORTED = "2026-12-01T00:00:00Z"
 
 

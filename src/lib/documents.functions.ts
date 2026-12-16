@@ -49,13 +49,19 @@ export interface StaffUpload { id: string; documentCode: string; slot: number; f
 export const getCustomerDocumentsForStaff = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ customerId: customerIdSchema }).strict().parse(d))
-  .handler(async ({ data, context }): Promise<{ slots: DocumentSlot[]; uploads: StaffUpload[] }> => {
+  .handler(async ({ data, context }): Promise<{ slots: DocumentSlot[]; uploads: StaffUpload[]; business: string | null; person: string | null; held: Record<string, { issued: string | null; expires: string | null }> }> => {
     const { requireStaff } = await import("./viewer.server");
     await requireStaff(context);
     const { buildDocumentSlots } = await import("./documents.server");
     const { slots, history } = await buildDocumentSlots(data.customerId);
     const latestIds = new Set(slots.map((s) => s.latest?.id).filter(Boolean));
-    return { slots, uploads: history.map((h) => ({ id: h.id, documentCode: h.document_code, slot: h.slot, fileName: h.file_name, mimeType: h.mime_type,
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const [{ data: profile }, { data: held }] = await Promise.all([
+      supabaseAdmin.from("customer_profiles").select("legal_name, full_name").eq("customer_id", data.customerId).maybeSingle(),
+      supabaseAdmin.from("periodic_review").select("document_code, held_issue_date, held_expiry_date").eq("customer_id", data.customerId),
+    ]);
+    return { slots, business: profile?.legal_name ?? null, person: profile?.full_name ?? null,
+      held: Object.fromEntries((held ?? []).map((r) => [r.document_code, { issued: r.held_issue_date, expires: r.held_expiry_date }])), uploads: history.map((h) => ({ id: h.id, documentCode: h.document_code, slot: h.slot, fileName: h.file_name, mimeType: h.mime_type,
       uploadedAt: h.uploaded_at, pageCount: h.page_count, replacesId: h.replaces_document_id, isLatest: latestIds.has(h.id) })) };
   });
 

@@ -8,5 +8,5 @@ export const Route = createFileRoute("/_authenticated/_staff/staff_/tickets/$tic
 
 function TicketRoute() {
   const { ticketId } = Route.useParams();
-  return <StaffTicketPage ticketCode={ticketId} />;
+  return <StaffTicketPage key={ticketId} ticketCode={ticketId} />;
 }

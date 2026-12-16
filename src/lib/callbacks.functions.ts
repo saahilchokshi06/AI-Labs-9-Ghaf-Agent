@@ -222,3 +222,25 @@ export const suggestCallTime = createServerFn({ method: 'POST' })
       summary: `New time suggested: ${slot}`, ticketCode: row.ticket_code, customerId: row.customer_id });
     return { ok: true };
   });
+
+/** The staff member who confirmed the call marks it as done. The note is staff only. */
+export const completeCall = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ ticketId: z.uuid(), note: z.string().trim().max(2000).nullable() }).strict().parse(d))
+  .handler(async ({ data, context }): Promise<{ ok: true }> => {
+    const actor = await staffActor(context);
+    const supabaseAdmin = await db();
+    const { data: found } = await supabaseAdmin.from('tickets').select(CALL_COLUMNS).eq('id', data.ticketId).eq('ticket_type', 'callback').maybeSingle();
+    const row = found as unknown as CallRow | null;
+    if (!row || row.status !== 'in_progress') throw new Error('Only a confirmed call can be marked as done.');
+    if (row.assigned_to !== actor.id) throw new Error(`Only ${row.assigned_to ?? 'the person who confirmed it'} can mark this call as done.`);
+    const now = new Date().toISOString();
+    const { data: updated } = await supabaseAdmin.from('tickets').update({ status: 'closed', decided_by: actor.id, decided_at: now, updated_at: now })
+      .eq('id', row.id).eq('status', 'in_progress').select('id').maybeSingle();
+    if (!updated) throw new Error('This call has changed. Please reload.');
+    await supabaseAdmin.from('ticket_history').insert({ ticket_id: row.id, ticket_code: row.ticket_code, actor_id: actor.id, actor_role: actor.role,
+      action: 'callback_done', from_status: row.status, to_status: 'closed', detail: `Call done by ${actor.id}; Doc07 s7`, internal_note: data.note || null });
+    const { logActivity } = await import('./activity.server');
+    await logActivity(context, { accountId: actor.id, role: actor.role }, { action: 'log_call', inputs: { slot: row.callback_slot }, summary: 'Call done', ticketCode: row.ticket_code, customerId: row.customer_id });
+    return { ok: true };
+  });

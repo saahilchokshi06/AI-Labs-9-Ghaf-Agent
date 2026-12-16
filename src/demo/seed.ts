@@ -5,9 +5,10 @@
  */
 import seedData from "./seed-data.json";
 import { accountEmail } from "@/lib/accounts";
+import { ticketActivityAction } from "@/lib/activity";
 import { addDays, isWorkingDay, slotAt, uaeDay } from "@/lib/callback-slots";
-
-type Row = Record<string, unknown>;
+import { addWorkingHours, workingHoursBetween } from "@/lib/working-hours";
+import { buildTicketSeed, historyRow, newTicket, type Row } from "./seed-tickets";
 
 const ago = (days: number, hours = 0) => new Date(Date.now() - days * 86400000 - hours * 3600000).toISOString();
 /** The n-th UAE working day after today, for seeded calls. */
@@ -21,31 +22,44 @@ const ACCOUNTS: { id: string; role: string }[] = [
 /** Fixed user IDs, so a reset gives the same accounts. */
 const UID: Record<string, string> = Object.fromEntries(ACCOUNTS.map((a, i) => [a.id, `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`]));
 
-const BUSINESSES: Record<string, { name: string; contact: string; legal: string; type: string; year: number; band: string; owners: number; operators: number; bank: boolean; licence?: boolean }> = {
-  "CU-00436": { name: "Oasis Palm Commerce", contact: "Omar Rahman", legal: "Oasis Palm Commerce LLC", type: "Technology or online commerce company", year: 2019, band: "10-49", owners: 1, operators: 1, bank: false },
-  "CU-00435": { name: "Saffron Lane Consulting", contact: "Mariam Haddad", legal: "Saffron Lane Consulting LLC", type: "Trading or services company", year: 2017, band: "1-9", owners: 1, operators: 1, bank: false },
-  "CU-00442": { name: "Bright Minds Learning Centre", contact: "Layla Nasser", legal: "Bright Minds Learning Centre LLC", type: "Other", year: 2015, band: "50-249", owners: 1, operators: 1, bank: false },
-  "CU-01441": { name: "Falcon Crest Capital Fund", contact: "Yusuf Karim", legal: "Falcon Crest Capital Fund LP", type: "Investment fund or asset manager", year: 2021, band: "10-49", owners: 1, operators: 1, bank: false, licence: true },
+interface Business { name: string; contact: string; position: string; email: string; licenceNo: string; type: string; year: number; band: string; lang?: "en" | "ar"; country?: string; regulator?: string; sectors?: string[] }
+/** The four that can sign in use the same names as the live app (demo_customers, customer_profiles). The rest are invented. */
+const BUSINESSES: Record<string, Business> = {
+  "CU-00436": { name: "Oasis Palm Foods LLC", contact: "Tariq Al Nuaimi", position: "Owner", email: "tariq@oasispalm.example", licenceNo: "DED-410367", type: "Technology or online commerce company", year: 2019, band: "1-9" },
+  "CU-00435": { name: "Desert Cedar Logistics LLC", contact: "Omar Al Suwaidi", position: "Managing director", email: "omar@desertcedar.example", licenceNo: "DED-639271", type: "Trading or services company", year: 2016, band: "10-49" },
+  "CU-00442": { name: "Al Noor Trading LLC", contact: "Fatima Al Mansoori", position: "Managing director", email: "fatima@alnoor-trading.example", licenceNo: "DED-784512", type: "Other", year: 2014, band: "10-49" },
+  "CU-01441": { name: "Gulf Horizon Engineering LLC", contact: "Layla Al Hashemi", position: "Chief executive", email: "layla@gulfhorizon.example", licenceNo: "ADGM-552908", type: "Investment fund or asset manager", year: 2012, band: "50-249" },
+  "CU-00438": { name: "Blue Dune Apps LLC", contact: "Salma Idris", position: "Founder", email: "salma@bluedune.example", licenceNo: "DED-512044", type: "Technology or online commerce company", year: 2020, band: "1-9" },
+  "CU-00440": { name: "Pearl Cart Online LLC", contact: "Daniel Reyes", position: "Managing director", email: "daniel@pearlcart.example", licenceNo: "DED-377120", type: "Technology or online commerce company", year: 2018, band: "10-49" },
+  "CU-00443": { name: "Marsa Coast Trading LLC", contact: "Khalid Al Zaabi", position: "Owner", email: "khalid@marsacoast.example", licenceNo: "DED-290518", type: "Trading or services company", year: 2011, band: "10-49", lang: "ar" },
+  "CU-00447": { name: "Dar Al Waha Supplies LLC", contact: "Huda Al Ali", position: "General manager", email: "huda@daralwaha.example", licenceNo: "DED-618835", type: "Trading or services company", year: 2015, band: "10-49", lang: "ar" },
+  "CU-00462": { name: "Northgate Studio Ltd", contact: "Helen Carter", position: "Director", email: "helen@northgate.example", licenceNo: "UK-09471626", type: "Other", year: 2016, band: "1-9", country: "GB" },
+  "CU-00865": { name: "Amber Souk Jewellers LLC", contact: "Rashid Karimi", position: "Owner", email: "rashid@ambersouk.example", licenceNo: "DED-733409", type: "Trading or services company", year: 2009, band: "10-49", sectors: ["gold"] },
+  "CU-00874": { name: "Dune Pay Services LLC", contact: "Priya Menon", position: "Chief executive", email: "priya@dunepay.example", licenceNo: "DIFC-204417", type: "Licensed payment or financial firm", year: 2021, band: "10-49", regulator: "Central Bank of the UAE" },
+  "CU-01432": { name: "Sahra Motors LLC", contact: "Hamad Al Ketbi", position: "Managing director", email: "hamad@sahramotors.example", licenceNo: "DED-156092", type: "Trading or services company", year: 2013, band: "10-49", lang: "ar", sectors: ["used_vehicles"] },
 };
 
 function profile(id: string): Row {
   const b = BUSINESSES[id];
-  const slug = b.name.toLowerCase().replace(/[^a-z]+/g, "");
   return {
-    customer_id: id, full_name: b.contact, position: "Managing director", work_email: `${b.contact.split(" ")[0].toLowerCase()}@${slug}.example`, preferred_language: "en", mobile: null,
-    legal_name: b.legal, trading_name: b.name, trade_licence_number: `TL-${id.slice(3)}-2019`, country_incorporated: "AE", business_type: b.type, year_established: b.year,
+    customer_id: id, full_name: b.contact, position: b.position, work_email: b.email, preferred_language: b.lang ?? "en", mobile: null,
+    legal_name: b.name, trading_name: null, trade_licence_number: b.licenceNo, country_incorporated: b.country ?? "AE", business_type: b.type, year_established: b.year,
     employees_band: b.band, owned_outside_uae: false, owner_countries: [],
-    holds_financial_licence: !!b.licence, regulator: b.licence ? "Securities and Commodities Authority" : null, licence_types: b.licence ? ["asset_management"] : [],
-    licence_number: b.licence ? `SCA-${id.slice(3)}-77` : null, sectors: ["none"], sanctioned_links: ["none"],
-    holds_bank_account: b.bank, owners_25pct: b.owners, account_operators: b.operators,
-    sections_saved: ["A", "B", "C", "D", "E"], completed_at: ago(30), confirmed_at: ago(30), checklist_snapshot: null, updated_at: ago(30),
+    holds_financial_licence: !!b.regulator, regulator: b.regulator ?? null, licence_types: b.regulator ? ["payment_services"] : [],
+    licence_number: b.regulator ? `LIC-${id.slice(3)}-77` : null, sectors: b.sectors ?? ["none"], sanctioned_links: ["none"],
+    holds_bank_account: false, owners_25pct: 1, account_operators: 1,
+    sections_saved: ["A", "B", "C", "D", "E"], completed_at: ago(40), confirmed_at: ago(40), checklist_snapshot: null, updated_at: ago(40),
   };
 }
 
-const NO_CHECKS = { right_type: false, readable: false, valid_and_current: false, matches_application: false, language: false };
-function ticket(code: string, f: Row): Row {
-  return { id: crypto.randomUUID(), ticket_code: code, checks: NO_CHECKS, possible_alteration: false, origin: "seed", assigned_to: null, taken_by: null, decided_by: null, decided_at: null,
-    merged_into: null, callback_slot: null, callback_language: null, progress_snapshot: null, current_submission_key: null, source_event_key: null, document_code: null, ...f, updated_at: f.registered_at };
+/** When a customer finished sending, so that this many working hours of the 72 are left (Doc07 s4). */
+function finishedWithHoursLeft(hours: number): string {
+  const now = new Date();
+  for (let h = 1; h < 24 * 10; h++) {
+    const start = new Date(now.getTime() - h * 3600000);
+    if (workingHoursBetween(now, addWorkingHours(start, 72)) <= hours) return start.toISOString();
+  }
+  return ago(3);
 }
 
 const FIX_GUIDES: [string, string, string, string, string][] = [
@@ -59,68 +73,79 @@ const FIX_GUIDES: [string, string, string, string, string][] = [
   ["other", "A person will explain", "A service officer will tell you what to send.", "سيشرح لك أحد الموظفين", "سيخبرك موظف الخدمة بما يجب إرساله."],
 ];
 
+/**
+ * The course review data is from 2025. The app shows review dates relative to today, so the dates of
+ * held documents move by the same number of days; otherwise a "held and valid" document looks expired.
+ */
+const DUE_IN_DAYS = 20;
+function shiftHeldDates(r: Row): Row {
+  const due = String(r.review_due_date ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return r;
+  const days = Math.round((Date.parse(addDays(uaeDay(new Date()), DUE_IN_DAYS)) - Date.parse(due)) / 86400000);
+  const move = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? addDays(v, days) : v);
+  return { ...r, held_expiry_date: move(r.held_expiry_date), held_issue_date: move(r.held_issue_date), held_document_received_date: move(r.held_document_received_date) };
+}
+
 export function buildSeed(): Record<string, Row[]> {
   const data = seedData as Record<string, Row[]>;
   const reviewIds = Object.keys(BUSINESSES);
-  const t = [
-    ticket("TK-0001", { customer_id: "CU-00435", document_code: "ADR", ticket_type: "document_check", status: "new", registered_at: ago(2, 3) }),
-    ticket("TK-0002", { customer_id: "CU-00442", document_code: "IDS", ticket_type: "document_check", status: "in_progress", assigned_to: "SO-01", taken_by: "SO-01",
-      checks: { ...NO_CHECKS, right_type: true, readable: true }, registered_at: ago(1, 5) }),
-    ticket("TK-0003", { customer_id: "CU-01441", document_code: "SOF", ticket_type: "document_check", status: "awaiting_compliance", assigned_to: "SO-01", taken_by: "SO-01",
-      checks: { right_type: true, readable: true, valid_and_current: true, matches_application: true, language: true }, registered_at: ago(3, 2) }),
-    ticket("TK-0004", { customer_id: "CU-00435", ticket_type: "exception", status: "new", registered_at: ago(1, 1), source_event_key: "seed:exception" }),
-    ticket("TK-0005", { customer_id: "CU-01441", ticket_type: "person_review", status: "awaiting_senior", registered_at: ago(5), source_event_key: "eligibility:CU-01441" }),
-    ticket("TK-0006", { customer_id: "CU-00442", ticket_type: "callback", status: "new", registered_at: ago(0, 4), callback_slot: slotAt(nextWorkDay(1), "10:00"), callback_language: "en", progress_snapshot: "3/5 sent, 2 held", source_event_key: "callback:seed" }),
-    ticket("TK-0007", { customer_id: "CU-01441", ticket_type: "callback", status: "in_progress", assigned_to: "CO-01", taken_by: "CO-01", registered_at: ago(1, 2), callback_slot: slotAt(nextWorkDay(1), "11:30"), callback_language: "ar", progress_snapshot: "1/4 sent, 3 held", source_event_key: "callback:seed2" }),
+  const seed = buildTicketSeed();
+  const callA = newTicket("TK-0006", { customer_id: "CU-00442", ticket_type: "callback", registered_at: ago(0, 4), callback_slot: slotAt(nextWorkDay(1), "10:00"), callback_language: "en", progress_snapshot: "0/0 sent, 7 held", source_event_key: "callback:seed" });
+  const callB = newTicket("TK-0007", { customer_id: "CU-01441", ticket_type: "callback", status: "in_progress", assigned_to: "CO-01", taken_by: "CO-01", registered_at: ago(1, 2), callback_slot: slotAt(nextWorkDay(1), "11:30"), callback_language: "ar", progress_snapshot: "1/1 sent, 10 held", source_event_key: "callback:seed2" });
+  const tickets = [...seed.tickets, callA, callB];
+  const history = [
+    ...seed.history,
+    historyRow(callA, "callback_booked", "CUSTOMER", null, "new", ago(0, 4), "Booked in Nabat · 0/0 sent, 7 held · Question: When will my review be finished?"),
+    historyRow(callB, "callback_booked", "CUSTOMER", null, "new", ago(1, 2), "Booked in Nabat · 1/1 sent, 10 held"),
+    historyRow(callB, "callback_confirmed", "CO-01", "new", "in_progress", ago(1, 1), "Confirmed by CO-01; Doc07 s7"),
   ];
-  // Closed history for Insights: four weeks of tickets, spread over weekdays and working hours (fixed pattern, no randomness).
-  const docs = ["TL", "MOA", "ADR", "IDS", "BNK", "SOF", "SHR"];
-  const types = ["document_check", "document_check", "document_check", "person_review", "callback", "exception"];
-  for (let i = 0; i < 36; i++) {
-    const type = types[i % types.length];
-    const decider = type === "exception" ? "SCO-01" : i % 3 === 0 ? "SO-01" : "CO-01";
-    const days = 2 + ((i * 7) % 26);
-    const hour = [0, 2, 4, 6, 9, 13, 17][i % 7];
-    t.push(ticket(`TK-${String(101 + i).padStart(4, "0")}`, {
-      customer_id: reviewIds[i % reviewIds.length], document_code: type === "document_check" ? docs[i % docs.length] : null, ticket_type: type,
-      status: "closed", assigned_to: decider, taken_by: type === "document_check" ? "SO-01" : null, decided_by: decider,
-      decided_at: ago(Math.max(0, days - 1 - (i % 3))), registered_at: ago(days, hour),
-      checks: { right_type: true, readable: true, valid_and_current: true, matches_application: true, language: true },
-    }));
-  }
-  const h = (tk: Row, action: string, actor: string, role: string, from: string | null, to: string, detail: string, when: string): Row => ({
-    id: crypto.randomUUID(), ticket_id: tk.id, ticket_code: tk.ticket_code, actor_id: actor, actor_role: role, action, from_status: from, to_status: to, detail, created_at: when,
-    customer_message: null, internal_note: null, outcome: null, reason_key: null, source_submission_key: null });
+  // What staff did on those tickets, for the Activity log.
+  const customerOf = new Map(tickets.map((tk) => [tk.ticket_code, tk.customer_id]));
+  const activity = history.flatMap((h): Row[] => {
+    const actor = String(h.actor_id);
+    const action = h.action === "callback_confirmed" ? "confirm_call" : h.action === "callback_done" ? "log_call" : ticketActivityAction(String(h.action));
+    if (!action || !UID[actor] || actor.startsWith("CU-")) return [];
+    return [{ id: crypto.randomUUID(), created_at: h.created_at, user_id: UID[actor], user_email: accountEmail(actor), role: h.actor_role, action, inputs: { button: h.action },
+      result_summary: `${h.from_status} → ${h.to_status}`, ticket_code: h.ticket_code, customer_id: customerOf.get(h.ticket_code) ?? null }];
+  });
+  /** Everything is sent for these three: two wait for Ghaf inside the 72 working hours, one review is finished. */
+  const finished: Record<string, Row> = {
+    "CU-00443": { completed_at: finishedWithHoursLeft(14) },
+    "CU-00440": { completed_at: finishedWithHoursLeft(40) },
+    "CU-00874": { status: "closed", completed_at: ago(16), closed_at: ago(12), closed_by: "CO-01", updated_at: ago(12) },
+  };
+  const reviewRows = (data.periodic_review ?? []).map(shiftHeldDates);
+  const isHeld = (r: Row) => r.ghaf_holds_document === "Yes" && r.held_still_valid_and_current_at_review === "Yes";
   return {
     ...data,
+    periodic_review: reviewRows,
     auth_users: ACCOUNTS.map((a) => ({ id: UID[a.id], email: accountEmail(a.id) })),
     account_links: ACCOUNTS.map((a) => ({ user_id: UID[a.id], account_id: a.id, ui_language: null, created_at: ago(60) })),
     user_roles: ACCOUNTS.map((a) => ({ id: crypto.randomUUID(), user_id: UID[a.id], role: a.role })),
     business_profiles: [
       ...ACCOUNTS.filter((a) => a.role === "customer").map((a) => ({ user_id: UID[a.id], customer_id: a.id, nickname: null, added_at: ago(60) })),
-      { user_id: UID["CU-00436"], customer_id: "CU-00435", nickname: "Consulting arm", added_at: ago(40) },
+      { user_id: UID["CU-00436"], customer_id: "CU-00435", nickname: "Logistics arm", added_at: ago(40) },
     ],
     customer_profiles: reviewIds.map(profile),
-    customer_reviews: reviewIds.map((id) => ({ customer_id: id, status: "open", completed_at: null, closed_at: null, closed_by: null, updated_at: ago(10) })),
+    customer_reviews: reviewIds.map((id) => ({ customer_id: id, status: "open", completed_at: null, closed_at: null, closed_by: null, updated_at: ago(10), ...finished[id] })),
     demo_customers: reviewIds.map((id) => ({ customer_id: id, business_name: BUSINESSES[id].name, contact_name: BUSINESSES[id].contact, is_sample: true })),
-    demo_review_dates: reviewIds.map((id) => ({ customer_id: id, opened_offset_days: -10, due_offset_days: 20 })),
+    demo_review_dates: reviewIds.map((id) => ({ customer_id: id, opened_offset_days: -30, due_offset_days: DUE_IN_DAYS })),
     fix_guides: FIX_GUIDES.map(([reason_key, title_en, body_en, title_ar, body_ar]) => ({ reason_key, title_en, body_en, title_ar, body_ar, source: "Doc07 s3" })),
-    tickets: t,
-    ticket_history: [
-      h(t[0], "register", "system", "system", null, "new", "ADR received; Doc07 s3", ago(2, 3)),
-      h(t[1], "take", "SO-01", "service_officer", "new", "in_progress", "Taken by SO-01; Doc07 s7", ago(1, 2)),
-      h(t[2], "send_for_approval", "SO-01", "service_officer", "in_progress", "awaiting_compliance", "Sent for compliance approval; Doc07 s7", ago(2)),
-      h(t[4], "register", "system", "system", null, "awaiting_senior", "Doc07 s2.3: higher-risk industry; a senior compliance officer approves", ago(5)),
-      h(t[5], "callback_booked", "CUSTOMER", "customer", null, "new", "Booked in Nabat · 3/5 sent, 2 held · Question: Which address proof can I send for a free-zone office?", ago(0, 4)),
-      h(t[6], "callback_booked", "CUSTOMER", "customer", null, "new", "Booked in Nabat · 1/4 sent, 3 held", ago(1, 2)),
-      h(t[6], "callback_confirmed", "CO-01", "compliance_officer", "new", "in_progress", "Confirmed by CO-01; Doc07 s7", ago(1, 1)),
+    tickets,
+    ticket_history: history,
+    ticket_messages: seed.messages,
+    document_uploads: seed.uploads,
+    document_check_log: seed.checks,
+    handover_log: seed.handovers,
+    review_log: reviewIds.map((id) => {
+      const rows = reviewRows.filter((r) => r.customer_id === id);
+      return { id: crypto.randomUUID(), customer_id: id, reused_codes: rows.filter(isHeld).map((r) => r.document_code), asked_codes: rows.filter((r) => !isHeld(r)).map((r) => r.document_code), created_at: ago(30) };
+    }),
+    reminder_log: [
+      { id: crypto.randomUUID(), customer_id: "CU-00435", document_code: "ADR", kind: "reminder", channel: "email", sent_at: ago(6) },
+      { id: crypto.randomUUID(), customer_id: "CU-00436", document_code: "RES", kind: "reminder", channel: "email", sent_at: ago(5) },
     ],
-    ticket_messages: [],
-    reminder_log: [{ id: crypto.randomUUID(), customer_id: "CU-00435", document_code: "ADR", kind: "reminder", channel: "email", sent_at: ago(3) }],
     reminder_preferences: [],
-    activity_log: [
-      { id: crypto.randomUUID(), created_at: ago(1, 2), user_id: UID["SO-01"], user_email: accountEmail("SO-01"), role: "service_officer", action: "take", inputs: { button: "take" }, result_summary: "new → in_progress", ticket_code: "TK-0002", customer_id: "CU-00442" },
-      { id: crypto.randomUUID(), created_at: ago(2), user_id: UID["SO-01"], user_email: accountEmail("SO-01"), role: "service_officer", action: "send_for_approval", inputs: { button: "send_for_approval" }, result_summary: "in_progress → awaiting_compliance · 5/5 checks ticked", ticket_code: "TK-0003", customer_id: "CU-01441" },
-    ],
+    activity_log: activity,
   };
 }

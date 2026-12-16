@@ -45,7 +45,7 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
       setAccessLog((log) => [res.logged, ...log]);
       setPreview((p) => p && p.doc.document_code === doc.document_code ? { doc, source: res.kind === "file"
         ? { status: "file", url: res.url, mimeType: res.mimeType, fileName: res.fileName }
-        : { status: "sample", code: doc.document_code, docName: nameOf(doc), customerId, validUntil: doc.held_expiry_date } } : p);
+        : { status: "sample", code: doc.document_code, docName: nameOf(doc), customerId, validUntil: doc.held_expiry_date, business: res.business, person: res.person, issued: res.issued } } : p);
     } catch {
       setPreview((p) => p && p.doc.document_code === doc.document_code ? { doc, source: { status: "error" } } : p);
     }

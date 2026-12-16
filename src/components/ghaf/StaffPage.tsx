@@ -148,7 +148,7 @@ function StaffDesk({ actor, lang, initialCustomer }: { actor: StaffActor; lang: 
 
   const navItem = (key: StaffTab, label: string, badge?: string) => (
     <button key={key} type="button" onClick={() => go(key)} aria-current={tab === key ? 'page' : undefined}
-      className={cn('-mb-px inline-flex min-h-11 items-center gap-2 whitespace-nowrap border-b-2 px-4 text-sm font-semibold', tab === key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}>
+      className={cn('-mb-px inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 text-sm font-semibold', tab === key ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}>
       {label}
       {badge && <span className="rounded-full bg-lime px-2 py-0.5 text-[0.6875rem] font-bold text-lime-foreground">{badge}</span>}
     </button>
@@ -170,7 +170,7 @@ function StaffDesk({ actor, lang, initialCustomer }: { actor: StaffActor; lang: 
           {navItem('customers', k.tabs.customers)}
           {navItem('insights', k.tabs.insights)}
           {navItem('calendar', k.tabs.calendar, callsWaiting ? k.cal.toConfirm(callsWaiting) : undefined)}
-          {showActivity && <Link to="/staff/activity-log" className="-mb-px inline-flex min-h-11 items-center whitespace-nowrap border-b-2 border-transparent px-4 text-sm font-semibold text-muted-foreground hover:text-foreground" data-testid="activity-log-link">{k.tabs.activity}</Link>}
+          {showActivity && <Link to="/staff/activity-log" className="-mb-px inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 border-transparent px-4 text-sm font-semibold text-muted-foreground hover:text-foreground" data-testid="activity-log-link">{k.tabs.activity}</Link>}
           {showMaster && navItem('master', k.tabs.master)}
         </nav>
 

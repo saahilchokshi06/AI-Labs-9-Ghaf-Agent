@@ -33,7 +33,7 @@ export const asksCustomer = (o: Outcome) => o === 'ask_new_file';
 /** A written reason is required. */
 export const needsNote = (o: Outcome) => o === 'allow_exception' || o === 'deny_exception';
 
-type TicketLike = Pick<TicketRow, 'ticket_type' | 'status' | 'assigned_to' | 'taken_by'>;
+type TicketLike = Pick<TicketRow, 'ticket_type' | 'status' | 'assigned_to' | 'taken_by'> & { document_code?: string | null };
 
 export function outcomesFor(actor: { id: string; role: StaffRole }, ticket: TicketLike): Outcome[] {
   return ROLE_OUTCOMES[actor.role].filter((o) => canResolve(actor, ticket, o).allowed);
@@ -41,6 +41,8 @@ export function outcomesFor(actor: { id: string; role: StaffRole }, ticket: Tick
 
 export function canResolve(actor: { id: string; role: StaffRole }, ticket: TicketLike, outcome: Outcome): { allowed: true } | { allowed: false; reason: string } {
   if (!ROLE_OUTCOMES[actor.role].includes(outcome)) return { allowed: false, reason: 'Your role cannot use this outcome (Doc07 s7).' };
+  if (ticket.ticket_type === 'callback') return { allowed: false, reason: 'A call is confirmed, moved or marked as done. It has no document outcome.' };
+  if (outcome === 'ask_new_file' && ticket.document_code === null) return { allowed: false, reason: 'This ticket is not about a document.' };
   if (actor.role === 'service_officer') {
     if (ticket.ticket_type === 'exception') return { allowed: false, reason: 'Exceptions go to a senior compliance officer.' };
     if (ticket.assigned_to !== actor.id) return { allowed: false, reason: 'Take the ticket before acting on it.' };
@@ -60,7 +62,7 @@ export function canResolve(actor: { id: string; role: StaffRole }, ticket: Ticke
 }
 
 export function canRelease(actor: { id: string; role: StaffRole }, ticket: TicketLike): boolean {
-  return actor.role === 'service_officer' && ticket.assigned_to === actor.id && (ticket.status === 'in_progress' || ticket.status === 'returned');
+  return actor.role === 'service_officer' && ticket.ticket_type !== 'callback' && ticket.assigned_to === actor.id && (ticket.status === 'in_progress' || ticket.status === 'returned');
 }
 
 export const resolveSchema = z.object({
