@@ -11,7 +11,7 @@ import { RequiredDocsWizard } from "@/components/ghaf/RequiredDocsWizard";
 
 const rulesQuery = queryOptions({ queryKey: ["public-rules"], queryFn: () => getPublicRules(), staleTime: 5 * 60_000 });
 const TITLE = "Required documents · Ghaf Bank";
-const DESC = "Which documents a business sends to Ghaf Bank, with the rule for each one (Doc07 s3).";
+const DESC = "Which documents a business sends to Ghaf Bank, with the rule for each one.";
 
 export const Route = createFileRoute("/documents")({
   head: () => ({

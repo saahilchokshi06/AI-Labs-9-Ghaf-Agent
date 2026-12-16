@@ -1,14 +1,12 @@
 import { useState } from "react";
-import { Check, MessageCircle, Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Check } from "lucide-react";
 import { useAppState } from "./app-state";
 import { BookCallButton } from "./BookCallDialog";
-import { SourcesToggle } from "./SourcesToggle";
 import { activeNextStep } from "@/lib/next-steps";
 import { cn } from "@/lib/utils";
 
 /** Four step cards; select one to see what happens there. Stages are presentation only, never a decision. */
-export function NextStepsPanel({ total, sent, held, onPerson, onChat }: { total: number; sent: number; held: number; onPerson: () => void; onChat?: () => void }) {
+export function NextStepsPanel({ total, sent, held }: { total: number; sent: number; held: number }) {
   const { t } = useAppState();
   const n = t.nextSteps;
   const active = activeNextStep(total, sent);
@@ -64,7 +62,6 @@ export function NextStepsPanel({ total, sent, held, onPerson, onChat }: { total:
             ))}
           </ol>
         )}
-        <SourcesToggle sources={[n.source]} />
       </section>
       <section className="flex flex-wrap items-center gap-3 rounded-3xl border border-border bg-card p-5">
         <div className="min-w-0 flex-1 basis-60">
@@ -72,9 +69,7 @@ export function NextStepsPanel({ total, sent, held, onPerson, onChat }: { total:
           <p className="text-sm text-muted-foreground">{n.requestText}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button className="min-h-11 rounded-full" onClick={onPerson}><MessageCircle className="h-4 w-4" />{t.chips.person}</Button>
-          <BookCallButton sent={sent} total={total} held={held} />
-          {onChat && <Button variant="outline" className="min-h-11 rounded-full" onClick={onChat}><Sparkles className="h-4 w-4" />{t.askAssistant}</Button>}
+          <BookCallButton sent={sent} total={total} held={held} variant="default" />
         </div>
       </section>
     </div>

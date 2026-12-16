@@ -20,12 +20,13 @@ import { type ReviewRow } from '@/lib/review';
 import { cn } from '@/lib/utils';
 import { useAppState } from './app-state';
 import { OutcomeBanner } from './OutcomeBanner';
-import { SourcesToggle } from './SourcesToggle';
 import { openExtraDocument } from '@/lib/document-setup.functions';
 import { ExtraRequestInfo } from './ExtraRequestInfo';
 import { getShareTargets, registerSharedUpload, type ShareTarget } from '@/lib/shared-uploads.functions';
 import { BUSINESS_STRINGS, businessTypeLabel } from '@/lib/businesses-i18n';
 import { saveHandover } from '@/lib/handover.functions';
+import { sampleDocumentBlob } from '@/lib/sample-document';
+import { SAMPLE_KINDS, SAMPLE_UPLOAD_STRINGS, sampleIsTooOld, sampleUpload, type SampleUploadKind } from '@/lib/sample-upload';
 import { isSentBusinessSlot, requestedDocumentCounts, sharedFileAnswers } from '@/lib/businesses';
 
 export function DocumentsPanel({ rows, selected, onSelect, onBack, onPerson, embedded = false }: {
@@ -104,7 +105,7 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
   const queryClient = useQueryClient();
   const sendUpload = useServerFn(registerUpload);
   const d = DOCUMENTS_STRINGS[useAppState().lang];
-  const { t, lang, customerId: activeCustomerId, recordCheck, checkResults } = useAppState();
+  const { t, lang, customerId: activeCustomerId, currentCustomer, recordCheck, checkResults } = useAppState();
   const customerId = targetId ?? activeCustomerId;
   const b = BUSINESS_STRINGS[lang];
   const shareFn = useServerFn(registerSharedUpload);
@@ -131,6 +132,8 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
   const [result, setResult] = useState<CheckResult | null>(sharedSource ? null : checkResults[row.document_code] ?? null);
   const [justPassed, setJustPassed] = useState(false);
   const [submissionKey, setSubmissionKey] = useState<string | null>(null);
+  const [sample, setSample] = useState<SampleUploadKind | null>(null);
+  const sm = SAMPLE_UPLOAD_STRINGS[lang];
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
 
@@ -148,8 +151,18 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
   const chooseFile = (chosen: File | undefined) => {
     if (!chosen) return;
     if (!(chosen.type.startsWith('image/') || chosen.type === 'application/pdf')) { setError(c.invalidFile); return; }
-    setFile(chosen); setSavedUploadId(null); setSubmissionKey(null); setResult(null); setJustPassed(false); setError(''); setSubmittedTargets([]); setSharedResults({}); setSharedErrors({}); sharedKeys.current.clear();
+    setFile(chosen); setSample(null); setSavedUploadId(null); setSubmissionKey(null); setResult(null); setJustPassed(false); setError(''); setSubmittedTargets([]); setSharedResults({}); setSharedErrors({}); sharedKeys.current.clear();
     setStep(req.supported && (req.address || req.dates.length > 0) ? 2 : 3);
+  };
+  const chooseSample = async (kind: SampleUploadKind) => {
+    const made = today ? sampleUpload(row.rule, kind, today) : null;
+    const blob = made && await sampleDocumentBlob({
+      code: row.document_code, docName: docName(row.document_code, row.document_type, lang), customerId: customerId ?? '', lang,
+      business: currentCustomer?.business_name ?? null, person: currentCustomer?.contact_name ?? null, issued: made.issued, expires: made.expires, blurred: made.blurred,
+    }).catch(() => null);
+    if (!made || !blob) { setError(sm.error); return; }
+    chooseFile(new File([blob], `sample-${row.document_code.toLowerCase()}-${kind}.png`, { type: 'image/png' }));
+    setAnswers(made.answers); setSample(kind);
   };
   const cutoff = cutoffFor(row.rule, lang);
   // Live verdict for each date as it is typed: the same cutoffs evaluateDocument uses (Doc07 s3).
@@ -299,6 +312,22 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
               </Button>
             </div>
           </div>
+          {!file && today && sampleUpload(row.rule, 'clear', today) && (
+            <section className="space-y-3 rounded-2xl border border-border bg-background p-4" aria-label={sm.title} data-testid="sample-files">
+              <div>
+                <p className="text-sm font-bold">{sm.title}</p>
+                <p className="text-[0.8125rem] text-muted-foreground">{sm.body}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {SAMPLE_KINDS.filter((kind) => sampleUpload(row.rule, kind, today)).map((kind) => (
+                  <Button key={kind} type="button" variant="outline" className="min-h-11 rounded-full" onClick={() => void chooseSample(kind)} data-testid={`sample-${kind}`}>
+                    <FileText />{kind === 'expired' && sampleIsTooOld(row.rule) ? sm.tooOld : sm[kind]}
+                  </Button>
+                ))}
+              </div>
+              <p className="text-[0.8125rem] text-muted-foreground">{sm.blurNote}</p>
+            </section>
+          )}
           {file && (
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-background p-3">
               {previewUrl ? (
@@ -331,6 +360,12 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
         onChange={(e) => { chooseFile(e.target.files?.[0]); e.target.value = ''; }} />
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" aria-label={c.photo} disabled={!!sharedSource}
         onChange={(e) => { chooseFile(e.target.files?.[0]); e.target.value = ''; }} />
+
+      {sample && file && step > 1 && (
+        <p role="note" className="rounded-2xl bg-warning/15 px-4 py-3 text-sm">
+          {req.dates.length > 0 ? sm.filled : sm.nothingToFill}{sample === 'blurry' ? ` ${sm.blurNote}` : ''}
+        </p>
+      )}
 
       {step === 2 && file && req.supported && (
         <div className="space-y-6">
@@ -398,7 +433,6 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
       )}
     </fieldset>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    <SourcesToggle sources={[t.srcRules]} />
   </form>
     {!sharedSource && savedUploadId && file && selectedTargets.length>0 && <section className="space-y-5" aria-label={b.results}>
       <h2 className="text-xl font-bold">{b.results}</h2>

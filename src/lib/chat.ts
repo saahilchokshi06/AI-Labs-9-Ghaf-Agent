@@ -34,8 +34,8 @@ function publicReply(intent: Intent, text: string, lang: Lang): string {
   if (intent === "person" || isExceptionRequest(text) || /complain|شكو/i.test(text)) return STRINGS[lang].handoverReply;
   if (intent === "what_to_send" || /document|send|need|مستند|أرسل/i.test(text) && intent === "free_text") {
     return en
-      ? "Every business sends TL, MOA, SHR, RES, ADR, IDO and IDS, and BNK if it holds a bank account. Outside the UAE: add CGS. Licensed financial firm: add LIC, AML and FIN. Investment fund: add FIN, FOD and FML. Higher-risk industry: add SOF. A person at Ghaf Bank decides on every document. Source: Doc07 s3."
-      : "ترسل كل شركة TL وMOA وSHR وRES وADR وIDO وIDS، وBNK إذا كان لديها حساب مصرفي. خارج الإمارات: أضف CGS. شركة مالية مرخّصة: أضف LIC وAML وFIN. صندوق استثمار: أضف FIN وFOD وFML. قطاع عالي المخاطر: أضف SOF. يقرر شخص في بنك الغاف بشأن كل مستند. المصدر: Doc07 القسم 3.";
+      ? "Every business sends TL, MOA, SHR, RES, ADR, IDO and IDS, and BNK if it holds a bank account. Outside the UAE: add CGS. Licensed financial firm: add LIC, AML and FIN. Investment fund: add FIN, FOD and FML. Higher-risk industry: add SOF. A person at Ghaf Bank decides on every document."
+      : "ترسل كل شركة TL وMOA وSHR وRES وADR وIDO وIDS، وBNK إذا كان لديها حساب مصرفي. خارج الإمارات: أضف CGS. شركة مالية مرخّصة: أضف LIC وAML وFIN. صندوق استثمار: أضف FIN وFOD وFML. قطاع عالي المخاطر: أضف SOF. يقرر شخص في بنك الغاف بشأن كل مستند.";
   }
   if (intent === "status" || /review|status|مراجع|حالة/i.test(text)) {
     return en ? "Please log in to see your review. I can't see any review on this page." : "يرجى تسجيل الدخول لرؤية مراجعتك. لا يمكنني رؤية أي مراجعة في هذه الصفحة.";
@@ -86,7 +86,7 @@ export function getReply(intent: Intent, text: string, ctx: ReplyContext): strin
   if (ctx.profileLocked) return STRINGS[ctx.lang].profileFirst;
   if (intent === "document_result") {
     if (!ctx.result || ctx.result.outcome === "person") return handover;
-    return `${documentMessage(ctx.result, ctx.lang)} ${CHECK_STRINGS[ctx.lang].officer} ${STRINGS[ctx.lang].srcRules}`;
+    return `${documentMessage(ctx.result, ctx.lang)} ${CHECK_STRINGS[ctx.lang].officer}`;
   }
   if (intent === "extra_request") return ctx.extraDocument ? (en ? `We need one more document from you: ${ctx.extraDocument.name}. ${ctx.extraDocument.reason}` : `نحتاج إلى مستند آخر منك: ${ctx.extraDocument.name}. ${ctx.extraDocument.reason}`) : "";
   switch (intent) {

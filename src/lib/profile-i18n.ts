@@ -1,3 +1,4 @@
+// Questions: Doc08 pre-application form v4. Document list rules: Doc07 s3. Staff and code only; customers do not see this.
 import type { Lang } from "./i18n";
 import type { SectionKey } from "./checklist";
 
@@ -6,7 +7,6 @@ const en = {
   locked: "Finish your profile first",
   heading: "My profile",
   intro: "Tell us about your business. We use this to work out which documents you need to send.",
-  source: "Questions from the Doc08 pre-application form v4. Document list rules: Doc07 s3.",
   progress: (n: number) => `Section ${n} of 5`,
   confirmTitle: "Are these details still correct?",
   confirmBody: "We filled in your profile from what we hold. Check each section, change anything that is out of date, then confirm.",
@@ -71,7 +71,6 @@ const ar: ProfileStrings = {
   locked: "أكمل ملفك أولاً",
   heading: "ملفي",
   intro: "أخبرنا عن شركتك. نستخدم ذلك لتحديد المستندات التي تحتاج إلى إرسالها.",
-  source: "الأسئلة من نموذج ما قبل الطلب Doc08 الإصدار 4. قواعد قائمة المستندات: Doc07 s3.",
   progress: (n: number) => `القسم ${n} من 5`,
   confirmTitle: "هل هذه البيانات لا تزال صحيحة؟",
   confirmBody: "عبّأنا ملفك مما لدينا. راجع كل قسم، وغيّر ما لم يعد صحيحاً، ثم أكّد.",

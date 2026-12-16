@@ -18,7 +18,6 @@ import { cutoffText } from "@/lib/cutoff";
 import { cn } from "@/lib/utils";
 import { useAppState } from "./app-state";
 import { OutcomeBanner } from "./OutcomeBanner";
-import { SourcesToggle } from "./SourcesToggle";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DOCUMENTS_STRINGS, docName } from "@/lib/documents-i18n";
 import { ExtraRequestInfo } from "./ExtraRequestInfo";
@@ -349,7 +348,6 @@ export function CustomerOverview({
               <Upload className="h-4 w-4" />{results[activeDoc.document_code] ? t.replace : t.upload}
             </Button>
           </div>
-          <SourcesToggle sources={[t.srcLists, t.srcRules]} />
         </section>
       ) : null}
 
@@ -393,7 +391,6 @@ export function CustomerOverview({
             );
           })}
         </ul>
-        <SourcesToggle sources={[t.srcLists, t.srcRules]} />
       </section>
 
       {/* We already hold: hidden when Ghaf holds nothing */}
@@ -411,7 +408,6 @@ export function CustomerOverview({
             </li>
           ))}
         </ul>
-        <SourcesToggle sources={[t.srcLists]} />
       </section>}
 
       <div className="flex gap-4 rounded-3xl bg-tint p-5">

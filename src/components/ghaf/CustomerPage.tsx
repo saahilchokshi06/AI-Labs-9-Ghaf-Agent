@@ -193,7 +193,7 @@ function BusinessCustomerPage({ initialSection = 'overview' }: { initialSection?
               onUpload={(doc) => { setFromOverview(true); setSelectedDocument(doc); setSection("documents"); window.scrollTo({ top: 0 }); }} onOpenVault={() => setSection("documents")} onPerson={onPerson} />
             </>
           ) : (
-            <NextStepsPanel total={total} sent={sent} held={held} onPerson={onPerson} onChat={() => setChat("open")} />
+            <NextStepsPanel total={total} sent={sent} held={held} />
           )}
         </main>
       </div>

@@ -142,8 +142,8 @@ export function buildSeed(): Record<string, Row[]> {
       return { id: crypto.randomUUID(), customer_id: id, reused_codes: rows.filter(isHeld).map((r) => r.document_code), asked_codes: rows.filter((r) => !isHeld(r)).map((r) => r.document_code), created_at: ago(30) };
     }),
     reminder_log: [
-      { id: crypto.randomUUID(), customer_id: "CU-00435", document_code: "ADR", kind: "reminder", channel: "email", sent_at: ago(6) },
-      { id: crypto.randomUUID(), customer_id: "CU-00436", document_code: "RES", kind: "reminder", channel: "email", sent_at: ago(5) },
+      { id: crypto.randomUUID(), customer_id: "CU-00435", document_code: "ADR", kind: "review_outstanding", channel: "email_preview", sent_at: ago(6) },
+      { id: crypto.randomUUID(), customer_id: "CU-00436", document_code: "RES", kind: "review_outstanding", channel: "email_preview", sent_at: ago(9) },
     ],
     reminder_preferences: [],
     activity_log: activity,

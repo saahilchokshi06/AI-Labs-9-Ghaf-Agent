@@ -114,6 +114,10 @@ export function RegisterForm({ onDone }: { onDone: () => void }) {
     return (
       <div className="space-y-4 rounded-2xl border border-border bg-tint p-4" role="status">
         <p className="text-lg font-semibold">{a.yourId(issued)}</p>
+        <div className="space-y-2 text-sm" data-testid="after-registration">
+          <p className="font-bold">{a.nextTitle}</p>
+          <ol className="list-decimal space-y-1.5 ps-5">{a.nextSteps.map((line) => <li key={line}>{line}</li>)}</ol>
+        </div>
         <Button type="button" onClick={onDone} className="min-h-11 w-full">{a.goSignIn}</Button>
       </div>
     );

@@ -11,8 +11,8 @@ export type Tables = Record<string, Row[]>;
 type Result = { data: unknown; error: { message: string; code?: string } | null; count?: number | null };
 
 /** Raise the number whenever seed.ts changes, or returning visitors keep their old data. */
-const DB_KEY = "ghaf-demo-db-v4";
-const OLD_DB_KEYS = ["ghaf-demo-db-v1", "ghaf-demo-db-v2", "ghaf-demo-db-v3"];
+const DB_KEY = "ghaf-demo-db-v5";
+const OLD_DB_KEYS = ["ghaf-demo-db-v1", "ghaf-demo-db-v2", "ghaf-demo-db-v3", "ghaf-demo-db-v4"];
 const SESSION_KEY = "ghaf-demo-session-v1";
 
 let tables: Tables = load();

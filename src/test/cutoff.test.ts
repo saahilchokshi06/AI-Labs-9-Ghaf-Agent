@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { cutoffFor, cutoffText } from "@/lib/cutoff";
-import { plainSource } from "@/lib/plain-source";
 
 const today = new Date("2026-12-15T08:00:00Z"); // 15 Dec 2026, noon in Dubai
 
@@ -28,18 +27,5 @@ describe("cutoffFor (Doc07 s3 rules as dates)", () => {
   });
   it("uses Western digits in Arabic", () => {
     expect(cutoffFor({ valid_rule: "Not expired", issued_within: "No limit" }, "ar", today)?.date).toMatch(/15.*2026/);
-  });
-});
-
-describe("plainSource", () => {
-  it("names the policy and section in plain words", () => {
-    expect(plainSource("Source: Doc07 s6; periodic_review", "en")).toBe("Ghaf Bank's document policy, section 6 · your review record");
-    expect(plainSource("Source: Doc07 s6, s7", "en")).toBe("Ghaf Bank's document policy, sections 6 and 7");
-  });
-  it("hides an empty source", () => {
-    expect(plainSource("Source: Not provided.", "en")).toBe("");
-  });
-  it("works in Arabic", () => {
-    expect(plainSource("المصدر: Doc07 s3؛ document_rules", "ar")).toBe("سياسة المستندات في بنك الغاف، القسم 3 · قواعد المستندات لدينا");
   });
 });

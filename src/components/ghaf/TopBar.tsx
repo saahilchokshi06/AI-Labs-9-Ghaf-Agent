@@ -51,11 +51,7 @@ export function TopBar({ action, below, nav }: { action?: React.ReactNode; below
           </span>
           <span>{t.bank}</span>
         </Link>
-        {nav ?? (
-          <span className="text-[0.75rem] font-medium text-muted-foreground sm:order-last sm:w-full sm:text-center sm:text-[0.8125rem] lg:order-none lg:w-auto">
-            {t.prototype}
-          </span>
-        )}
+        {nav}
         {nav && <span className="hidden flex-1 lg:block" aria-hidden="true" />}
         <div className="flex flex-wrap items-center gap-2">
           <AccountChip />

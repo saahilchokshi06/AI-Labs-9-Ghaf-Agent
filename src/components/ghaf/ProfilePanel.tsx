@@ -261,7 +261,6 @@ export function ProfilePanel() {
           );
         })}
       </ol>
-      <p className="text-[0.8125rem] text-muted-foreground">{p.source}</p>
     </div>
   );
 }

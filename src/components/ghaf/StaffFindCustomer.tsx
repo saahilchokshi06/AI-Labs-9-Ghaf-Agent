@@ -17,6 +17,7 @@ import { BUSINESS_STRINGS } from '@/lib/businesses-i18n';
 import { useAppState } from './app-state';
 import { Link } from '@tanstack/react-router';
 import { StaffNotes } from './StaffNotes';
+import { ReminderEmailPanel } from './ReminderEmailPanel';
 
 export function StaffFindCustomer({
   actor,
@@ -139,6 +140,10 @@ export function StaffFindCustomer({
                 </li>
               ))}
             </ul>
+          </div>
+
+          <div className="md:col-span-2">
+            <ReminderEmailPanel key={customerId} customerId={customerId} lang={lang} />
           </div>
 
           <div className="md:col-span-2">
