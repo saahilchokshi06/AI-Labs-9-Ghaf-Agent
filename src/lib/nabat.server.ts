@@ -10,7 +10,7 @@ import { cutoffText } from './cutoff';
 import { docName } from './documents-i18n';
 import { buildDocumentSlots } from './documents.server';
 import { STRINGS, type Lang } from './i18n';
-import { guardNabat, maskPersonal, NABAT, NABAT_CAP, NABAT_CAP_CUSTOMER, NABAT_INSTRUCTIONS, NABAT_SCHEMA, STARTING_PRICES, wantsHandover, wantsPerson, type NabatAnswer, type NabatInput } from './nabat';
+import { countQuestions, guardNabat, maskPersonal, NABAT, NABAT_CAP, NABAT_CAP_CUSTOMER, NABAT_INSTRUCTIONS, NABAT_SCHEMA, NABAT_STRINGS, QUESTIONS_A_MINUTE, QUESTIONS_AT_ONCE, STARTING_PRICES, wantsHandover, wantsPerson, type NabatAnswer, type NabatInput } from './nabat';
 import { buildCustomerReview } from './review.server';
 import { splitReview } from './review';
 import { formatCutoffDate } from './cutoff';
@@ -48,6 +48,13 @@ async function buildFacts(customerId: string, lang: Lang) {
   };
 }
 
+/** Counted from the log. If it can't be read, customerAiBlock stops the AI anyway. */
+async function askedTooFast(customerId: string): Promise<boolean> {
+  const { count } = await supabaseAdmin.from('ai_activity_log').select('id', { count: 'exact', head: true })
+    .eq('answer_kind', NABAT).eq('customer_id', customerId).gte('time', new Date(Date.now() - 60_000).toISOString());
+  return (count ?? 0) >= QUESTIONS_A_MINUTE;
+}
+
 const fixed = (text: string, more: Partial<NabatAnswer> = {}): NabatAnswer => ({ text, ai: false, sources: [], handover: false, ...more });
 const NO_ANSWER: NabatAnswer = { text: null, ai: false, sources: [], handover: false };
 
@@ -57,10 +64,13 @@ export async function askNabatAI(viewer: Viewer, input: NabatInput, ownBusiness:
   if (mentionsOtherCustomer(input.text, customerId, ownBusiness)) return fixed(AUTH_STRINGS[lang].ownOnly);
   if (wantsPerson(input.text)) return fixed(t.handoverReply, { handover: true });
   const stop = stopRule(input.text);
-  if (stop === 'person') return fixed(t.first);
   if (stop === 'senior_decision') return fixed(t.handoverReply, { handover: true });
+  // After the handovers: a request for a person is never lost in a long message.
+  if (countQuestions(input.text) > QUESTIONS_AT_ONCE) return fixed(NABAT_STRINGS[lang].tooMany, { slowDown: true });
+  if (stop === 'person') return fixed(t.first);
   if (stop === 'decision') return fixed(t.whoDecides, { sources: ['who_decides'] });
 
+  if (await askedTooFast(customerId)) return fixed(NABAT_STRINGS[lang].tooFast, { slowDown: true });
   const built = await buildFacts(customerId, lang);
   if (!built || await customerAiBlock(NABAT, customerId, NABAT_CAP, NABAT_CAP_CUSTOMER)) return NO_ANSWER;
   const facts = JSON.stringify(built.facts), question = maskPersonal(input.text);

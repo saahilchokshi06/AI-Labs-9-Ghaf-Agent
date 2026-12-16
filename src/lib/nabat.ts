@@ -14,6 +14,9 @@ import type { Lang } from './i18n';
 export const NABAT = 'nabat';
 export const NABAT_CAP = 300;
 export const NABAT_CAP_CUSTOMER = 40;
+/** No bombarding: questions in one message, and AI answers for one customer in a minute. */
+export const QUESTIONS_AT_ONCE = 3;
+export const QUESTIONS_A_MINUTE = 5;
 
 const turn = z.string().trim().min(1).max(1000);
 export const nabatInputSchema = z.object({
@@ -23,7 +26,9 @@ export const nabatInputSchema = z.object({
 }).strict();
 export type NabatInput = z.infer<typeof nabatInputSchema>;
 /** `text: null`: the AI did not answer, so the screen uses the fixed reply. */
-export interface NabatAnswer { text: string | null; ai: boolean; sources: NabatSource[]; handover: boolean }
+export interface NabatAnswer { text: string | null; ai: boolean; sources: NabatSource[]; handover: boolean;
+  /** Too many questions at once, or too fast: the screen gives the text back so the customer can change it. */
+  slowDown?: true }
 
 /** Doc02, price list 7, page 1, "Accounts and starting prices". Nothing from Doc05. */
 export const STARTING_PRICES = {
@@ -40,8 +45,12 @@ export type NabatSource = (typeof NABAT_SOURCES)[number];
 /** The app writes the source line, so the AI can't name a document that does not exist. */
 export const NABAT_STRINGS = {
   en: { badge: 'AI draft', source: 'Source:', thinking: 'Nabat is writing…',
+    tooMany: `Please ask up to ${QUESTIONS_AT_ONCE} questions at a time. Start with the most important ones. You can also ask for a person.`,
+    tooFast: 'You are sending questions very quickly. Please wait a minute, then ask again. You can also ask for a person.',
     sources: { your_review: 'your review list', document_rules: 'document policy, section 3', held_documents: 'document policy, section 6', who_decides: 'document policy, section 7', prices: 'price list 7' } },
   ar: { badge: 'مسودة من الذكاء الاصطناعي', source: 'المصدر:', thinking: 'نبات يكتب…',
+    tooMany: `يرجى طرح ${QUESTIONS_AT_ONCE} أسئلة كحد أقصى في كل مرة. ابدأ بالأهم. يمكنك أيضاً طلب التحدث إلى شخص.`,
+    tooFast: 'ترسل الأسئلة بسرعة كبيرة. يرجى الانتظار دقيقة ثم السؤال مرة أخرى. يمكنك أيضاً طلب التحدث إلى شخص.',
     sources: { your_review: 'قائمة مراجعتك', document_rules: 'سياسة المستندات، القسم 3', held_documents: 'سياسة المستندات، القسم 6', who_decides: 'سياسة المستندات، القسم 7', prices: 'قائمة الأسعار 7' } },
 } as const;
 
@@ -109,6 +118,14 @@ export function wantsPerson(text: string): boolean {
   return isExceptionRequest(text)
     || /\b(talk|speak|chat|call|connect|transfer)\b[^.?!\n]{0,25}\b(person|human|someone|somebody|agent|officer|manager|staff)\b|\b(need|want|get|give)( me)? (a |an )?(real |actual )?(person|human)\b|\bcomplain(t|ts|ing)?\b|\bwaive\b/i.test(text)
     || /شكو[ىي]|[أا]شتكي|(تحدث|كلم|تكلم|تواصل)[^.؟!\n]{0,20}(شخص|موظف|مدير|إنسان|انسان)/.test(text.replace(/[ً-ْ]/g, ''));
+}
+
+const ASKING_EN = /\b(?:(?:(?:tell|show|give) me )?(?:what|why|when|where|which|who|how)(?:['’]s\b|(?: \w+){0,2}? (?:do|does|did|is|are|can|could|should|will|would|must)\b)(?: (?:i|we|you|it|my|the)\b)?|(?:can|could|do|does|did|should|will|would|is|are|may|must) (?:i|we|you|it|my|the|ghaf)\b|(?:tell|show|give) me\b|explain\b)/gi;
+const ASKING_AR = /(?:^|[\s.,،؛:])و?(?:هل|ماذا|متى|كيف|لماذا|[أا]ين|كم)(?=\s)|(?:^|[.,،؛?؟]\s*)و?ما(?=\s)/g;
+/** How many questions are in one message: by question marks, by a numbered list, or by question words when there are no marks. */
+export function countQuestions(text: string): number {
+  const found = (re: RegExp) => text.match(re)?.length ?? 0;
+  return Math.max(found(/[^?؟\s][^?؟]*[?؟]/g), found(/(?:^|\s)\d{1,2}[.)]\s/g), found(ASKING_EN), found(ASKING_AR));
 }
 
 const rawSchema = z.object({ answer: z.string().trim().min(1).max(2000), sources: z.array(z.string()).max(20), documents_asked: z.array(z.string()).max(40), handover: z.boolean() });

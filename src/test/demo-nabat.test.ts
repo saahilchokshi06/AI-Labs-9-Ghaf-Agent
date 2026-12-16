@@ -16,7 +16,7 @@ import { demoClient, resetDemo, table } from '@/demo/db';
 import { AI_SWITCH_OFF } from '@/lib/ai-limit';
 import { readAiStatus } from '@/lib/ai-limit.server';
 import { STRINGS } from '@/lib/i18n';
-import { guardNabat, maskPersonal, NABAT, NABAT_CAP_CUSTOMER, nabatSourceLine, STARTING_PRICES, wantsPerson } from '@/lib/nabat';
+import { countQuestions, guardNabat, maskPersonal, NABAT, NABAT_CAP_CUSTOMER, NABAT_STRINGS, nabatSourceLine, QUESTIONS_A_MINUTE, STARTING_PRICES, wantsPerson } from '@/lib/nabat';
 import { askNabat } from '@/lib/nabat.functions';
 
 const facts = JSON.stringify({ today: '16 Dec 2026', to_send: [{ code: 'ADR', what_to_send: 'Send one issued on or after 16 Sept 2026.' }], counts: { still_to_send: 1 }, prices: STARTING_PRICES });
@@ -46,6 +46,20 @@ describe('checks on every Nabat answer', () => {
   it('knows when someone wants a person', () => {
     for (const q of ['I want to talk to a human', 'Can I speak with an officer?', 'I have a complaint', 'I need more time', 'أريد التحدث إلى موظف', 'لدي شكوى']) expect(wantsPerson(q), q).toBe(true);
     for (const q of ['What do I send?', 'Does an officer sign the resolution?', 'ما المستندات المطلوبة؟']) expect(wantsPerson(q), q).toBe(false);
+  });
+});
+
+describe('counting questions in one message', () => {
+  it.each([
+    ['What do I need to send?', 1], ['Really???', 1], ['Hello', 0],
+    ['What do I send? Why? Is a photo OK?', 3],
+    ['what do i need to send and why do you need my address and can i send a photo and how much does it cost', 4],
+    ['1. the price 2. the address 3. the passport 4. the date 5. the bank', 5],
+    ['Tell me what I should send, explain the rule, when is it due, who decides', 3],
+    ['هل أرسل الرخصة وكيف أرسلها ومتى وكم الرسوم ولماذا تحتاجون العنوان', 4],
+  ])('%s', (q, n) => { if (n > 3) expect(countQuestions(q)).toBeGreaterThan(3); else expect(countQuestions(q)).toBe(n); });
+  it('lets a long story with one question through', () => {
+    for (const q of ['My director is abroad until January and the papers are with the lawyer, so I will send it when we can. Is that OK?', 'I sent the bill on 12 May, it is from DEWA, and my tenancy contract is still in force. Which one do you need?', 'Can I send a tenancy contract instead of a utility bill, or do I need both?']) expect(countQuestions(q), q).toBeLessThanOrEqual(3);
   });
 });
 
@@ -94,12 +108,29 @@ describe('Nabat on the server', () => {
   it('has its own limit and follows the senior officer switch', async () => {
     await ask('What is a board resolution?');
     expect((await readAiStatus()).used).toBe(0);
-    for (let i = 1; i < NABAT_CAP_CUSTOMER; i++) table('ai_activity_log').push({ ...logs()[0]!, id: `n${i}` });
+    for (let i = 1; i < NABAT_CAP_CUSTOMER; i++) table('ai_activity_log').push({ ...logs()[0]!, id: `n${i}`, time: new Date(Date.now() - 61_000).toISOString() });
     expect((await ask('What is a board resolution?')).text).toBeNull();
     resetDemo(); await demoClient.auth.signInWithPassword({ email: `${cid.toLowerCase()}@demo.ghaf.test`, password: 'preview-only' });
     table('ai_activity_log').push({ id: 'off', answer_kind: AI_SWITCH_OFF, time: new Date().toISOString(), model: null, customer_id: null });
     expect((await ask('What is a board resolution?')).text).toBeNull();
     expect(ai.calls).toHaveLength(1);
+  });
+  it('stops more than 3 questions in one message, without the AI, but never loses a request for a person', async () => {
+    const many = 'What do I send? Why? By when? How much is it? Who decides?';
+    expect(await ask(many)).toEqual({ text: NABAT_STRINGS.en.tooMany, ai: false, sources: [], handover: false, slowDown: true });
+    expect((await ask('ما المطلوب؟ لماذا؟ متى؟ كم الرسوم؟', { lang: 'ar' })).text).toBe(NABAT_STRINGS.ar.tooMany);
+    expect(await ask(`${many} I want to talk to a human.`)).toMatchObject({ handover: true });
+    expect(await ask(`${many} I need more time.`)).toMatchObject({ handover: true });
+    expect(ai.calls).toHaveLength(0);
+    expect((await ask('What do I send? Why? Is a photo OK?')).ai).toBe(true);
+  });
+  it('stops questions that come too fast, and answers again a minute later', async () => {
+    for (let i = 0; i < QUESTIONS_A_MINUTE; i++) expect((await ask('What is a board resolution?')).ai).toBe(true);
+    expect(await ask('What is a board resolution?')).toMatchObject({ text: NABAT_STRINGS.en.tooFast, slowDown: true });
+    expect(await ask('I want to talk to a human')).toMatchObject({ handover: true });
+    expect(ai.calls).toHaveLength(QUESTIONS_A_MINUTE);
+    for (const r of logs()) r.time = new Date(Date.now() - 61_000).toISOString();
+    expect((await ask('What is a board resolution?')).ai).toBe(true);
   });
   it('refuses another customer', async () => { await expect(ask('Hello', { customerId: 'CU-01441' })).rejects.toThrow(); });
 });

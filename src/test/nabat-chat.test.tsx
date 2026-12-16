@@ -49,3 +49,10 @@ it('falls back to the fixed reply without an AI label when the AI is down', asyn
   expect(await screen.findByText(/I can't answer that here/)).toBeTruthy();
   expect(screen.queryByText(/AI draft/)).toBeNull();
 });
+it('gives the text back when there are too many questions, so the customer can shorten it', async () => {
+  h.nabat.mockResolvedValue({ text: 'Please ask up to 3 questions at a time.', ai: false, sources: [], handover: false, slowDown: true });
+  type('What? Why? When? Who?');
+  expect(await screen.findByText('Please ask up to 3 questions at a time.')).toBeTruthy();
+  expect((screen.getByLabelText(STRINGS.en.placeholder) as HTMLInputElement).value).toBe('What? Why? When? Who?');
+  expect(screen.queryByText(/AI draft/)).toBeNull();
+});

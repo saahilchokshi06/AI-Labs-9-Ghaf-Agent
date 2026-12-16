@@ -119,6 +119,7 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
     setThinking(true);
     try {
       const answer = await sendQuestion({ data: { customerId: customerId!, lang, text: userText, recent } }).catch(() => null);
+      if (answer?.slowDown) setText((typed) => typed || userText); // so the customer can shorten it or send it again
       let reply = answer?.text ?? fixedReply("free_text", userText);
       if (answer?.handover) {
         // Say that a person will review it only once the request is saved.
