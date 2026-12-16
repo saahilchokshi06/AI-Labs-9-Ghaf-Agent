@@ -5,7 +5,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { addDays, CALL_TIMES, formatDay, formatSlot, freeTimesFor, mondayOf, slotParts, uaeDay, weekdayOf } from '@/lib/callback-slots';
+import { addDays, CALL_TIMES, formatDay, formatSlot, freeTimesFor, holidayName, mondayOf, slotParts, uaeDay, weekdayOf } from '@/lib/callback-slots';
 import { confirmCall, getCallCalendar, suggestCallTime, type StaffCall } from '@/lib/callbacks.functions';
 import { DESK_STRINGS } from '@/lib/staff-desk-i18n';
 import type { StaffActor } from '@/lib/staff';
@@ -146,7 +146,8 @@ export function StaffCalendar({ actor, lang }: { actor: StaffActor; lang: 'en' |
                   return (
                     <div key={d} className="min-w-0">
                       <p className={cn('flex h-8 items-center justify-center truncate text-[0.8125rem] font-bold', d === today && 'text-primary underline')}>{formatDay(d, lang)}</p>
-                      <div className="relative rounded-lg border border-border/70" style={{ height: ROW * CALL_TIMES.length, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${ROW * 2 - 1}px, var(--border) ${ROW * 2 - 1}px, var(--border) ${ROW * 2}px)` }}>
+                      <div className="relative rounded-lg border border-border/70" style={{ height: ROW * CALL_TIMES.length, ...(holidayName(d, lang) ? { backgroundColor: 'var(--muted)' } : {}), backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${ROW * 2 - 1}px, var(--border) ${ROW * 2 - 1}px, var(--border) ${ROW * 2}px)` }}>
+                        {holidayName(d, lang) && <p className="px-1 pt-2 text-center text-[0.75rem] font-semibold text-muted-foreground">{holidayName(d, lang)}</p>}
                         {[...bySlot].flatMap(([slot, group]) => group.map((c, gi) => {
                           const idx = CALL_TIMES.indexOf(slotParts(slot)!.time);
                           const own = c.assigned_to === actor.id;

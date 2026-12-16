@@ -8,7 +8,7 @@ describe('pre-filled customer message', () => {
   });
   it('is short and names the cut-off date', () => {
     expect(messageTemplate('issued_too_long_ago', 'en', { doc: 'utility bill', issuedWithin: '3 months', today: '2026-12-11' }))
-      .toBe('Utility bill too old. Send one dated after 11 Sept 2026.'.replace('Sept', new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(new Date('2026-09-11T00:00:00Z'))));
+      .toBe('Utility bill too old. Send one dated 11 Sept 2026 or later.'.replace('Sept', new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(new Date('2026-09-11T00:00:00Z'))));
     expect(messageTemplate('expired', 'en', { doc: 'trade licence' })).toBe('Trade licence expired. Send the renewed one.');
   });
 });

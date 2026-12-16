@@ -22,7 +22,7 @@ describe("account IDs", () => {
   });
 });
 
-describe("Sanad only helps with the signed-in customer's own application", () => {
+describe("Nabat only helps with the signed-in customer's own application", () => {
   const ctx = { lang: "en" as const, toSend: 3, sent: 0, held: 4, ownId: "CU-00435", ownBusiness: "Desert Cedar Logistics LLC" };
   it("declines another customer ID", () => {
     expect(getReply("free_text", "What about CU-00442?", ctx)).toBe("I can only help with your own application.");

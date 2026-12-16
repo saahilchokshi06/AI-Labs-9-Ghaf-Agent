@@ -1,4 +1,5 @@
 // Ticket resolution rules (Doc07 s7) and customer message templates. Pure and client-safe; the server re-checks everything.
+import { format, parseISO, subMonths } from 'date-fns';
 import { z } from 'zod';
 import type { StaffRole, TicketRow, TicketStatus } from './staff';
 
@@ -102,9 +103,8 @@ function fmtDate(iso: string, lang: 'en' | 'ar'): string {
 export function issuedCutoff(issuedWithin: string | null | undefined, today: string): string | null {
   const m = (issuedWithin ?? '').match(/^(\d+) months/);
   if (!m) return null;
-  const d = new Date(`${today}T00:00:00Z`);
-  d.setUTCMonth(d.getUTCMonth() - Number(m[1]));
-  return d.toISOString().slice(0, 10);
+  // Same month maths as the document check: 31 May minus 3 months is 28 Feb, not 3 Mar.
+  return format(subMonths(parseISO(today), Number(m[1])), 'yyyy-MM-dd');
 }
 
 const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
@@ -118,7 +118,7 @@ export function messageTemplate(reason: ReasonKey, lang: 'en' | 'ar', ctx: { doc
     switch (reason) {
       case 'unreadable': return `${d} غير واضح. أرسل نسخة واضحة.`;
       case 'pages_missing': return `صفحات من ${d} ناقصة. أرسل كل الصفحات.`;
-      case 'issued_too_long_ago': return cut ? `${d} قديم جدًا. أرسل نسخة مؤرخة بعد ${cut}.` : `${d} قديم جدًا. أرسل نسخة أحدث.`;
+      case 'issued_too_long_ago': return cut ? `${d} قديم جدًا. أرسل نسخة مؤرخة في ${cut} أو بعده.` : `${d} قديم جدًا. أرسل نسخة أحدث.`;
       case 'expired': return `انتهت صلاحية ${d}. أرسل النسخة المجددة.`;
       case 'wrong_document': return `هذا ليس ${d}. أرسل ${d}.`;
       case 'name_differs': return `الاسم في ${d} يختلف عن الاسم القانوني. أرسل نسخة بالاسم القانوني.`;
@@ -130,7 +130,7 @@ export function messageTemplate(reason: ReasonKey, lang: 'en' | 'ar', ctx: { doc
   switch (reason) {
     case 'unreadable': return `${D} is not clear. Send a clear copy.`;
     case 'pages_missing': return `${D} has missing pages. Send all pages.`;
-    case 'issued_too_long_ago': return cut ? `${D} too old. Send one dated after ${cut}.` : `${D} too old. Send a newer one.`;
+    case 'issued_too_long_ago': return cut ? `${D} too old. Send one dated ${cut} or later.` : `${D} too old. Send a newer one.`;
     case 'expired': return `${D} expired. Send the renewed one.`;
     case 'wrong_document': return `This is not your ${d}. Send your ${d}.`;
     case 'name_differs': return `Name on ${d} differs from your legal name. Send one with the legal name.`;

@@ -1,3 +1,4 @@
+import { maskIdNumbers } from './chat';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
@@ -87,7 +88,7 @@ export const bookCall = createServerFn({ method: 'POST' })
       progress_snapshot: data.progressSummary, registered_at: now, updated_at: now,
     }).select(CALL_COLUMNS).single();
     if (error || !created) throw new Error('Could not book the call.');
-    const q = data.question?.trim();
+    const q = maskIdNumbers(data.question?.trim() ?? '');
     await history(created as unknown as CallRow, { id: 'CUSTOMER', role: 'customer' }, 'callback_booked', 'new',
       `${data.slot} (${data.language.toUpperCase()}) · ${data.progressSummary}${q ? ` · Question: ${q}` : ''}`);
     return { ticketCode: created.ticket_code };

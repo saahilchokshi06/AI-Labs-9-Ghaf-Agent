@@ -1,3 +1,4 @@
+import { dubaiDateTime, dubaiToday } from "@/lib/review-dates";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { CalendarPlus, Eye, KeyRound, ShieldCheck } from "lucide-react";
@@ -101,7 +102,7 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
       setAccessLog(data.accessLog);
       setUnlocked(true);
 
-      const today = new Date();
+      const today = parseISO(dubaiToday());
       const soon = data.documents.find((d) => {
         if (!d.held_expiry_date) return false;
         const days = differenceInCalendarDays(parseISO(d.held_expiry_date), today);
@@ -198,7 +199,7 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
             <ul className="divide-y divide-border">
               {docs.map((d) => {
                 const exp = d.held_expiry_date;
-                const days = exp ? differenceInCalendarDays(parseISO(exp), new Date()) : null;
+                const days = exp ? differenceInCalendarDays(parseISO(exp), parseISO(dubaiToday())) : null;
                 const tone = days !== null ? expiryChipTone(days, d.document_code) : "green";
                 const rDate = exp ? renewByDate(exp, d.document_code) : null;
                 return (
@@ -249,7 +250,7 @@ export function VaultPanel({ embedded = false }: { embedded?: boolean } = {}) {
                 {accessLog.map((entry) => (
                   <li key={entry.id} className="flex flex-wrap justify-between gap-2 py-2">
                     <span>{logLabel(entry.auth_method)}</span>
-                    <span className="text-muted-foreground">{entry.viewed_at.slice(0, 16).replace("T", " ")}</span>
+                    <span className="text-muted-foreground">{dubaiDateTime(entry.viewed_at)}</span>
                   </li>
                 ))}
               </ul>

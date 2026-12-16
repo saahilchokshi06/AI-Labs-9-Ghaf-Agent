@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cutoffFor, cutoffText } from "@/lib/cutoff";
 import { plainSource } from "@/lib/plain-source";
 
-const today = new Date(2026, 11, 15); // 15 Dec 2026
+const today = new Date("2026-12-15T08:00:00Z"); // 15 Dec 2026, noon in Dubai
 
 describe("cutoffFor (Doc07 s3 rules as dates)", () => {
   it("counts issued_within back from today", () => {
@@ -18,6 +18,10 @@ describe("cutoffFor (Doc07 s3 rules as dates)", () => {
   });
   it("needs an ID still valid today", () => {
     expect(cutoffFor({ valid_rule: "Not expired", issued_within: "No limit" }, "en", today)?.date).toBe("15 Dec 2026");
+  });
+  it("uses the Dubai day: 00:30 on 17 Dec in Dubai is still 16 Dec in London", () => {
+    expect(cutoffFor({ valid_rule: "Not expired", issued_within: "No limit" }, "en", new Date("2026-12-16T20:30:00Z"))?.date).toBe("17 Dec 2026");
+    expect(cutoffFor({ valid_rule: "Not expired", issued_within: "No limit" }, "en", new Date("2026-12-16T19:59:00Z"))?.date).toBe("16 Dec 2026");
   });
   it("has no date for a rule without one", () => {
     expect(cutoffFor({ valid_rule: "The latest version with all amendments", issued_within: "No limit" }, "en", today)).toBeNull();

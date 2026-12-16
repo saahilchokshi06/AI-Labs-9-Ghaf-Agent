@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { demoInsights } from '@/demo/insights';
 import { buildSeed } from '@/demo/seed';
+import { DEMO_ANSWER } from '@/demo/shims/ai-gateway';
+import { checkAnswer } from '@/lib/ai-assist';
 import { insightsResponseSchema, defaultInsightsDates } from '@/lib/insights';
 
 type Row = Record<string, unknown>;
@@ -63,4 +65,8 @@ describe('demo Insights on the seeded data', () => {
     expect(r.now.agreement.n).toBeGreaterThan(0);
     expect(r.now.agreement.n).toBeLessThan(r.now.agreement.d);
   });
+});
+
+describe('demo "Ask the AI"', () => {
+  it('shows its fixed explanation: the answer check lets it through', () => expect(checkAnswer(JSON.parse(DEMO_ANSWER).answer, '{}', [], ['TL', 'ADR'], [])).toBe(true));
 });

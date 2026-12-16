@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { CalendarClock, ChevronLeft, ChevronRight, PhoneCall, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { addDays, BOOK_AHEAD_DAYS, CALL_TIMES, formatDay, formatSlot, isBookableSlot, isWorkingDay, MONTH_NAMES, SHORT_DAYS, slotAt, slotParts, uaeDay, weekdayOf } from "@/lib/callback-slots";
+import { addDays, BOOK_AHEAD_DAYS, CALL_TIMES, formatDay, formatSlot, holidayName, isBookableSlot, isWorkingDay, MONTH_NAMES, SHORT_DAYS, slotAt, slotParts, uaeDay, weekdayOf } from "@/lib/callback-slots";
 import { bookCall, cancelMyCall, changeMyCall, getCallAvailability, getMyCalls, keepSuggestedTime, type MyCall } from "@/lib/callbacks.functions";
 import { cn } from "@/lib/utils";
 import { useAppState } from "./app-state";
@@ -69,6 +69,7 @@ export function CallPicker({ mode, question, progress, onDone, onClose }: {
   const daysIn = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
   const cells: (string | null)[] = [...Array<null>(lead).fill(null), ...Array.from({ length: daysIn }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`)];
   while (cells.length % 7) cells.push(null);
+  const holidays = cells.filter((d): d is string => d !== null && d >= today && d <= lastDay && holidayName(d, lang) !== null);
   const shiftMonth = (n: number) => { const d = new Date(Date.UTC(yy, mm - 1 + n, 1)); setMonth(d.toISOString().slice(0, 7)); };
   const canPrev = month > today.slice(0, 7);
   const canNext = month < lastDay.slice(0, 7);
@@ -100,7 +101,7 @@ export function CallPicker({ mode, question, progress, onDone, onClose }: {
             const open = d >= today && d <= lastDay && isWorkingDay(d) && freeOn(d).length > 0;
             const picked = d === day;
             return (
-              <button key={d} type="button" disabled={!open} aria-pressed={picked} aria-label={formatDay(d, lang)}
+              <button key={d} type="button" disabled={!open} aria-pressed={picked} aria-label={holidayName(d, lang) ? `${formatDay(d, lang)}, ${holidayName(d, lang)}` : formatDay(d, lang)}
                 onClick={() => { setDay(d); setSlot(null); setError(""); }}
                 className={cn("h-9 rounded-lg text-[0.8125rem]",
                   picked ? "bg-primary font-bold text-primary-foreground" : open ? "border border-border bg-card font-semibold hover:bg-tint" : "text-muted-foreground/50",
@@ -110,6 +111,7 @@ export function CallPicker({ mode, question, progress, onDone, onClose }: {
             );
           })}
         </div>
+        {holidays.map((d) => <p key={d} className="mt-2 text-[0.8125rem] text-muted-foreground">{c.noCalls(formatDay(d, lang), holidayName(d, lang)!)}</p>)}
       </div>
 
       <div>

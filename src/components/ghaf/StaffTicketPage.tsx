@@ -1,3 +1,4 @@
+import { dubaiDateTime } from '@/lib/review-dates';
 import { StaffAskAI } from './StaffAskAI';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -204,7 +205,7 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
           <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
             {attr(s.cols.type, <span className="inline-flex items-center gap-1"><TypeIcon type={tk.ticket_type} label={s.types[tk.ticket_type]} />{s.types[tk.ticket_type]}</span>)}
             {attr(t.waiting, <WaitingChip fromIso={tk.registered_at} lang={lang} closedAt={closedAt(tk)} />)}
-            {attr(t.registered, tk.registered_at.slice(0, 10))}
+            {attr(t.registered, dubaiDateTime(tk.registered_at).slice(0, 10))}
             {attr(t.language, t.langName[d.profile?.preferredLanguage ?? 'en'])}
             <div className="col-span-2 min-w-0">
               <dt className="text-[0.75rem] text-muted-foreground"><label htmlFor="assign-ticket">{DESK_STRINGS[lang].tk.assigned}</label></dt>
@@ -321,14 +322,14 @@ function DocumentReview({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lan
       {current ? (
         <>
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-            <p className="truncate text-sm font-semibold" title={current.fileName}>{current.fileName} <span className="font-normal text-muted-foreground">· {current.uploadedAt.slice(0, 16).replace('T', ' ')}</span></p>
+            <p className="truncate text-sm font-semibold" title={current.fileName}>{current.fileName} <span className="font-normal text-muted-foreground">· {dubaiDateTime(current.uploadedAt)}</span></p>
             {d.uploads.length > 1 && <Button type="button" variant="ghost" className="min-h-9 rounded-full text-[0.8125rem]" onClick={() => setShowVersions((v) => !v)}>{showVersions ? t.hideVersions : t.versions(d.uploads.length)}</Button>}
           </div>
           {showVersions && (
             <ul className="divide-y divide-border rounded-2xl border border-border text-sm">
               {d.uploads.map((u) => (
                 <li key={u.id}><button type="button" onClick={() => setSelected(u.id)} className={cn('grid w-full grid-cols-[minmax(0,1fr)_auto] gap-2 px-3 py-2 text-start hover:bg-tint/60', current.id === u.id && 'bg-tint')}>
-                  <span className="truncate">{u.fileName} · {u.uploadedAt.slice(0, 16).replace('T', ' ')}</span>
+                  <span className="truncate">{u.fileName} · {dubaiDateTime(u.uploadedAt)}</span>
                   <span className="text-[0.8125rem] text-muted-foreground">{u.isLatest ? t.latest : t.earlier}</span>
                 </button></li>
               ))}
@@ -527,7 +528,7 @@ function CustomerTab({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lang: 
       <section className="space-y-2 rounded-3xl border border-border bg-card p-5 text-sm">
         <h2 className="text-lg font-bold">{t.contact}</h2>
         <p><span className="text-muted-foreground">{t.language}: </span>{t.langName[d.profile?.preferredLanguage ?? 'en']}</p>
-        <p>{t.remindersSent(d.contact.reminders, d.contact.lastReminder?.slice(0, 10) ?? null)}</p>
+        <p>{t.remindersSent(d.contact.reminders, d.contact.lastReminder ? dubaiDateTime(d.contact.lastReminder).slice(0, 10) : null)}</p>
         <div>
           <p className="text-muted-foreground">{t.lastMessage}</p>
           <p className="whitespace-pre-wrap">{d.contact.lastMessage?.body ?? t.noMessage}</p>

@@ -31,7 +31,20 @@ export function weekdayOf(day: string): number {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }
 
-export const isWorkingDay = (day: string) => { const w = weekdayOf(day); return w >= 1 && w <= 5; };
+/**
+ * UAE public holidays with a fixed date, as MM-DD. No calls on these days. This is the only list: add a day here.
+ * The Islamic holidays move every year and are announced, so they are not here yet.
+ * The 72-hour count does not use it: Doc07 s4 counts Monday to Friday.
+ */
+export const UAE_HOLIDAYS: Record<string, Record<Lang, string>> = {
+  '12-02': { en: 'National Day', ar: 'عيد الاتحاد' },
+  '12-03': { en: 'National Day', ar: 'عيد الاتحاد' },
+  '01-01': { en: "New Year's Day", ar: 'رأس السنة الميلادية' },
+};
+/** The holiday's name, or null on any other day. */
+export const holidayName = (day: string, lang: Lang): string | null => UAE_HOLIDAYS[day.slice(5)]?.[lang] ?? null;
+
+export const isWorkingDay = (day: string) => { const w = weekdayOf(day); return w >= 1 && w <= 5 && !UAE_HOLIDAYS[day.slice(5)]; };
 
 /** The stored slot: the call's start as an ISO time in UTC. */
 export function slotAt(day: string, time: string): string {

@@ -1,5 +1,6 @@
-import { addDays, subMonths } from "date-fns";
+import { addDays, parseISO, subMonths } from "date-fns";
 import type { Lang } from "./i18n";
+import { dubaiToday } from "./review-dates";
 
 /** A document rule as stored in document_rules (Doc07 s3). */
 export interface CutoffRule { valid_rule: string | null; issued_within: string | null }
@@ -17,16 +18,16 @@ export function formatCutoffDate(date: Date, lang: Lang): string {
 }
 
 /**
- * Turns a rule into the exact date a document must meet when it is sent today.
+ * Turns a rule into the exact date a document must meet when it is sent today, on the Dubai calendar.
  * Same rule reading as evaluateDocument in document-check.ts; null when the rule has no date limit.
  */
-export function cutoffFor(rule: CutoffRule | null | undefined, lang: Lang, today: Date = new Date()): Cutoff | null {
+export function cutoffFor(rule: CutoffRule | null | undefined, lang: Lang, now: Date = new Date()): Cutoff | null {
   if (!rule) return null;
   const w = WORDS[lang];
   const valid = rule.valid_rule ?? "";
   const issued = rule.issued_within ?? "";
   const months = Number(issued.match(/^(\d+) months/)?.[1] ?? 0);
-  const day = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const day = parseISO(dubaiToday(now));
   if (valid === "A tenancy contract must be in force" && months > 0) return { lead: w.bill, date: formatCutoffDate(subMonths(day, months), lang), extra: w.tenancy };
   if (months > 0) return { lead: w.issued, date: formatCutoffDate(subMonths(day, months), lang) };
   if (valid.includes("30 days or more")) return { lead: w.expires, date: formatCutoffDate(addDays(day, 30), lang), extra: w.left };
@@ -35,8 +36,8 @@ export function cutoffFor(rule: CutoffRule | null | undefined, lang: Lang, today
 }
 
 /** One sentence, for lists: "Send one issued on or after 15 Dec 2025." */
-export function cutoffText(rule: CutoffRule | null | undefined, lang: Lang, today?: Date): string | null {
-  const c = cutoffFor(rule, lang, today);
+export function cutoffText(rule: CutoffRule | null | undefined, lang: Lang, now?: Date): string | null {
+  const c = cutoffFor(rule, lang, now);
   if (!c) return null;
   return `${c.lead} ${c.date}${c.extra ? (lang === "ar" ? `، ${c.extra}` : `, ${c.extra}`) : ""}.`;
 }
