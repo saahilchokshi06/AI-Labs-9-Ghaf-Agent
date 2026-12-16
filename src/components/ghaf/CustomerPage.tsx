@@ -136,7 +136,7 @@ function BusinessCustomerPage({ initialSection = 'overview' }: { initialSection?
     : isError ? <div className="grid place-items-center rounded-3xl border border-border bg-card py-16 text-center text-destructive">{t.loadError}</div>
     : empty ? <div className="grid place-items-center rounded-3xl border border-border bg-card py-24 text-center text-lg font-semibold">{t.noRows}</div>
     : null;
-  const chatProps = { toSend: total, sent, held, empty, locked: profileLocked, extraRequests };
+  const chatProps = { toSend: total, sent, held, empty, locked: profileLocked, extraRequests, officerMessages: (messagesQuery.data ?? []).map((m) => { const name = slots.find((s) => s.documentCode === m.documentCode)?.documentType; return { ...m, ...(name ? { documentName: name } : {}) }; }) };
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -198,7 +198,7 @@ function BusinessCustomerPage({ initialSection = 'overview' }: { initialSection?
         </main>
       </div>
 
-      {chat === "closed" && <NabatLauncher onOpen={() => setChat("open")} />}
+      {chat === "closed" && <NabatLauncher onOpen={() => setChat("open")} messages={messagesQuery.data?.length ?? 0} />}
       {chat === "min" && (
         <div className="fixed bottom-5 end-5 z-40 flex w-[min(20rem,calc(100vw-2.5rem))] items-center gap-1 rounded-2xl bg-primary py-1.5 ps-4 pe-1.5 text-primary-foreground shadow-lg">
           <span className="min-w-0 flex-1 truncate text-sm font-semibold">{t.assistant} · {t.aiAssistant}</span>

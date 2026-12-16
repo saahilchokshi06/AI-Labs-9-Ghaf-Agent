@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src/demo/**/*.ts", "src/demo/**/*.tsx", "src/generated/**/*.ts", "src/test/demo-seed.test.ts", "src/test/demo-insights.test.ts", "vite.demo.config.ts"],
+  "include": ["src/demo/**/*.ts", "src/demo/**/*.tsx", "src/generated/**/*.ts", "src/test/demo-seed.test.ts", "src/test/demo-insights.test.ts", "src/test/demo-batch5.test.tsx", "vite.demo.config.ts"],
   "exclude": [],
   "compilerOptions": {
     "noPropertyAccessFromIndexSignature": false,

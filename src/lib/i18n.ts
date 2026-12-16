@@ -1,3 +1,4 @@
+import { ruleText } from './rule-text';
 import { docName } from './documents-i18n';
 
 export type Lang = "en" | "ar";
@@ -143,6 +144,12 @@ const en = {
   bookCallLang: "Call language",
   bookCallConfirm: "Confirm callback",
   bookCallBooked: (code: string, slot: string) => `Callback booked (${code}) for ${slot}. A service officer will call you.`,
+  officer: {
+    from: "Message from a service officer",
+    count: (n: number) => (n === 1 ? "1 message from a service officer" : `${n} messages from a service officer`),
+    reply: "A person wrote this. Nabat can't send a reply to them. Send the document, or book a call.",
+    open: "Open your Vault",
+  },
   call: {
     title: "Book a call",
     sub: "30 minutes with a Ghaf Bank staff member · Mon–Fri, 09:00–17:00 UAE time",
@@ -154,6 +161,8 @@ const en = {
     noTimes: "No free times left on this day. Please pick another day.",
     noCalls: (day: string, holiday: string) => `No calls on ${day}: ${holiday}.`,
     taken: "taken",
+    justTaken: "That time was just taken. Please pick another.",
+    sameTime: "You already have a call at that time.",
     language: "Call language",
     attached: (progress: string) => `Your question and review progress (${progress}) go with the request, so you don't have to explain it again.`,
     request: (when: string) => `Request call · ${when}`,
@@ -368,6 +377,12 @@ const ar: Strings = {
   bookCallLang: "لغة المكالمة",
   bookCallConfirm: "تأكيد المكالمة",
   bookCallBooked: (code: string, slot: string) => `تم حجز المكالمة (${code}) في ${slot}. سيتصل بك موظف الخدمة.`,
+  officer: {
+    from: "رسالة من موظف الخدمة",
+    count: (n: number) => (n === 1 ? "رسالة واحدة من موظف الخدمة" : `رسائل من موظف الخدمة: ${n}`),
+    reply: "كتب هذه الرسالة شخص. لا يستطيع نبات إرسال ردّك إليه. أرسل المستند أو احجز مكالمة.",
+    open: "افتح خزنتك",
+  },
   call: {
     title: "حجز مكالمة",
     sub: "30 دقيقة مع أحد موظفي بنك الغاف · من الاثنين إلى الجمعة، 09:00–17:00 بتوقيت الإمارات",
@@ -379,6 +394,8 @@ const ar: Strings = {
     noTimes: "لا توجد أوقات متاحة في هذا اليوم. يرجى اختيار يوم آخر.",
     noCalls: (day: string, holiday: string) => `لا مكالمات يوم ${day}: ${holiday}.`,
     taken: "محجوز",
+    justTaken: "حُجز هذا الوقت للتو. يرجى اختيار وقت آخر.",
+    sameTime: "لديك مكالمة في هذا الوقت بالفعل.",
     language: "لغة المكالمة",
     attached: (progress: string) => `يُرفق سؤالك وتقدّم مراجعتك (${progress}) بالطلب، فلا تحتاج إلى الشرح مرة أخرى.`,
     request: (when: string) => `طلب مكالمة · ${when}`,
@@ -540,6 +557,6 @@ export function documentMessage(result: import('./document-check').CheckResult, 
   const next = key === 'expired' ? c.fixes.expired(d) : key === 'minimum_validity' ? c.fixes.minimum_validity(d) :
     key === 'issued_within' ? c.fixes.issued_within(d) : key === 'tenancy_ended' ? c.fixes.tenancy_ended(d) :
     key === 'translation' ? c.fixes.translation : c.fixes.condition;
-  const rule = c.why[key ?? ''] ?? (key === 'translation' ? '' : result.rule?.valid_rule);
+  const rule = c.why[key ?? ''] ?? (key === 'translation' ? '' : ruleText(result.rule?.valid_rule, lang));
   return `${c.states.fix}. ${rule ?? ''}${rule ? '. ' : ''}${next}`;
 }

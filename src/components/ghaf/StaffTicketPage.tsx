@@ -1,3 +1,4 @@
+import { ruleText } from '@/lib/rule-text';
 import { dubaiDateTime } from '@/lib/review-dates';
 import { StaffAskAI } from './StaffAskAI';
 import { useEffect, useState } from 'react';
@@ -242,7 +243,7 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
           {tab === 'overview' && (
             <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
               <div className="min-w-0 space-y-5">
-                {tk.document_code ? <CheckSummary d={d} t={t} /> : isCall ? <TicketCallCard d={d} actor={actor} lang={lang} onChanged={(m) => { setSent(m); refresh(); void qc.invalidateQueries({ queryKey: ['call_calendar'] }); }} /> : <ExceptionFacts d={d} t={t} />}
+                {tk.document_code ? <CheckSummary d={d} t={t} lang={lang} /> : isCall ? <TicketCallCard d={d} actor={actor} lang={lang} onChanged={(m) => { setSent(m); refresh(); void qc.invalidateQueries({ queryKey: ['call_calendar'] }); }} /> : <ExceptionFacts d={d} t={t} />}
                 <StaffAskAI key={tk.id} lang={lang} customerId={tk.customer_id} draftLang={d.profile?.preferredLanguage ?? 'en'} onUse={options.some(asksCustomer) ? setAiDraft : null} />
               </div>
               <ChecklistCard d={d} t={t} lang={lang} />
@@ -353,7 +354,7 @@ function DocumentReview({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lan
                   <p>{t.checks[k]}{marks[k] === 'unknown' && <span className="text-muted-foreground"> · {t.personChecks}</span>}</p>
                   {k === 'valid' && (
                     <p className="text-[0.8125rem] text-muted-foreground">
-                      {pc.rule && t.rule(pc.rule.valid_rule, pc.rule.issued_within)}{pc.cutoffDate && <> {t.cutoff(pc.cutoffDate)}</>}
+                      {pc.rule && t.rule(ruleText(pc.rule.valid_rule, lang) || null, ruleText(pc.rule.issued_within, lang) || null)}{pc.cutoffDate && <> {t.cutoff(pc.cutoffDate)}</>}
                     </p>
                   )}
                 </div>
@@ -382,7 +383,7 @@ function ExceptionFacts({ d, t }: { d: TicketDetail; t: TicketStrings }) {
 }
 
 /** The five checks at a glance (Doc07 s3). A person decides; this is only what the upload check found. */
-function CheckSummary({ d, t }: { d: TicketDetail; t: TicketStrings }) {
+function CheckSummary({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lang: "en" | "ar" }) {
   const pc = d.precheck;
   const marks = checkMarks(d);
   const tk = d.ticket;
@@ -403,7 +404,7 @@ function CheckSummary({ d, t }: { d: TicketDetail; t: TicketStrings }) {
         ))}
       </ul>
       {officerChecked(d) && tk.taken_by && <p className="text-sm font-semibold text-success">{t.checkedBy(tk.taken_by)}</p>}
-      {pc.rule && <p className="text-[0.8125rem] text-muted-foreground">{t.rule(pc.rule.valid_rule, pc.rule.issued_within)}{pc.cutoffDate && <> {t.cutoff(pc.cutoffDate)}</>}</p>}
+      {pc.rule && <p className="text-[0.8125rem] text-muted-foreground">{t.rule(ruleText(pc.rule.valid_rule, lang) || null, ruleText(pc.rule.issued_within, lang) || null)}{pc.cutoffDate && <> {t.cutoff(pc.cutoffDate)}</>}</p>}
       <p className={cn('rounded-xl px-3 py-2 text-[0.8125rem]', flags.length ? 'bg-warning/15' : 'bg-muted/40')}><span className="font-semibold">{t.flags}: </span>{flags.length ? flags.join(' · ') : t.noFlags}</p>
       <p className="text-[0.75rem] text-muted-foreground">{t.source}</p>
     </section>

@@ -1,3 +1,4 @@
+import { ruleText } from '@/lib/rule-text';
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { BackBar } from "@/components/ghaf/BackBar";
 import { PublicNabat } from "@/components/ghaf/PublicChat";
@@ -52,8 +53,8 @@ function DocumentsPage() {
                   <li key={r.code} className="grid gap-1 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:gap-4">
                     <p className="min-w-0"><span className="me-2 rounded bg-tint px-1.5 py-0.5 text-[0.75rem] font-bold text-primary" dir="ltr">{r.code}</span><span className="font-semibold" dir="auto">{r.name}</span></p>
                     <dl className="min-w-0 text-sm text-muted-foreground">
-                      <div><dt className="inline font-medium text-foreground">{h.colRule}: </dt><dd className="inline" dir="auto">{r.validRule}</dd></div>
-                      <div><dt className="inline font-medium text-foreground">{h.colIssued}: </dt><dd className="inline" dir="auto">{r.issuedWithin}</dd></div>
+                      <div><dt className="inline font-medium text-foreground">{h.colRule}: </dt><dd className="inline" dir="auto">{ruleText(r.validRule, lang)}</dd></div>
+                      <div><dt className="inline font-medium text-foreground">{h.colIssued}: </dt><dd className="inline" dir="auto">{ruleText(r.issuedWithin, lang)}</dd></div>
                     </dl>
                   </li>
                 ))}

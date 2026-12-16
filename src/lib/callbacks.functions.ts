@@ -3,7 +3,7 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { customerIdSchema } from './accounts';
-import { callState, fullSlots, holdsSlot, isBookableSlot, slotParts, slotSchema, type CallState } from './callback-slots';
+import { callState, fullSlots, holdsSlot, isBookableSlot, newCallCode, placeAt, slotParts, slotSchema, type CallState } from './callback-slots';
 import type { TicketRow } from './staff';
 
 /**
@@ -40,10 +40,28 @@ async function history(row: CallRow, actor: { id: string; role: string }, action
   });
 }
 
-async function ensureFree(slot: string, ignoreTicketId?: string) {
+const TAKEN = 'That time was just taken. Please pick another.';
+
+async function ensureFree(slot: string, ignoreTicketId?: string, customerId?: string) {
   if (!isBookableSlot(slot, new Date())) throw new Error('Pick a time from the calendar.');
   const calls = (await openCalls()).filter((c) => c.id !== ignoreTicketId);
-  if (fullSlots(calls, await staffCount()).includes(new Date(Date.parse(slot)).toISOString())) throw new Error('That time was just taken. Please pick another.');
+  if (fullSlots(calls, await staffCount()).includes(new Date(Date.parse(slot)).toISOString())) throw new Error(TAKEN);
+  if (customerId && calls.some((c) => c.customer_id === customerId && holdsSlot(c) && Date.parse(c.callback_slot!) === Date.parse(slot))) throw new Error('You already have a call at that time.');
+}
+
+/** Checked again after the save. Too many calls at this time: the caller undoes its own save and the customer picks again. */
+async function tooManyAt(slot: string, id: string): Promise<boolean> {
+  const place = async () => placeAt(slot, id, await openCalls(), await staffCount());
+  let now = await place();
+  if (now === 'wait') { await new Promise((r) => setTimeout(r, 500)); now = await place(); }
+  return now !== 'fits';
+}
+
+/** Puts a call back as it was before a save that overbooked its time. */
+async function putBack(row: CallRow, savedSlot: string) {
+  const { error } = await (await db()).from('tickets').update({ callback_slot: row.callback_slot ?? null, callback_language: row.callback_language ?? null, status: row.status, ...(row.status === 'new' ? { taken_by: null } : {}),
+    assigned_to: row.assigned_to, updated_at: new Date().toISOString() }).eq('id', row.id).eq('callback_slot', savedSlot);
+  if (error) console.error('Could not put a call back', row.ticket_code);
 }
 
 // ---------- Customer ----------
@@ -78,16 +96,23 @@ export const bookCall = createServerFn({ method: 'POST' })
   }).strict().parse(d))
   .handler(async ({ data, context }): Promise<{ ticketCode: string }> => {
     const { requireCustomer } = await import('./viewer.server'); await requireCustomer(context, data.customerId);
-    await ensureFree(data.slot);
+    await ensureFree(data.slot, undefined, data.customerId);
     const supabaseAdmin = await db();
     const now = new Date().toISOString();
-    const ticketCode = `CB-${Math.floor(1000 + Math.random() * 9000)}`;
-    const { data: created, error } = await supabaseAdmin.from('tickets').insert({
+    const save = (ticketCode: string) => supabaseAdmin.from('tickets').insert({
       ticket_code: ticketCode, customer_id: data.customerId, document_code: null, ticket_type: 'callback', status: 'new', origin: 'event',
       source_event_key: `callback:${crypto.randomUUID()}`, callback_slot: new Date(Date.parse(data.slot)).toISOString(), callback_language: data.language,
       progress_snapshot: data.progressSummary, registered_at: now, updated_at: now,
     }).select(CALL_COLUMNS).single();
+    // The code is random, so it can be one already in use (23505): try again with a new one.
+    let { data: created, error } = await save(newCallCode(0));
+    for (let attempt = 1; error?.code === '23505' && attempt < 6; attempt++) ({ data: created, error } = await save(newCallCode(attempt)));
     if (error || !created) throw new Error('Could not book the call.');
+    if (await tooManyAt(data.slot, created.id)) {
+      const undone = await supabaseAdmin.from('tickets').delete().eq('id', created.id);
+      if (undone.error) throw new Error('Could not book the call.');
+      throw new Error(TAKEN);
+    }
     const q = maskIdNumbers(data.question?.trim() ?? '');
     await history(created as unknown as CallRow, { id: 'CUSTOMER', role: 'customer' }, 'callback_booked', 'new',
       `${data.slot} (${data.language.toUpperCase()}) · ${data.progressSummary}${q ? ` · Question: ${q}` : ''}`);
@@ -108,10 +133,13 @@ export const changeMyCall = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }): Promise<{ ok: true }> => {
     const { requireCustomer } = await import('./viewer.server'); await requireCustomer(context, data.customerId);
     const row = await ownCall(data.customerId, data.code);
-    await ensureFree(data.slot, row.id);
+    await ensureFree(data.slot, row.id, data.customerId);
     const slot = new Date(Date.parse(data.slot)).toISOString();
-    const { error } = await (await db()).from('tickets').update({ callback_slot: slot, callback_language: data.language, status: 'new', assigned_to: null, updated_at: new Date().toISOString() }).eq('id', row.id);
+    const { data: saved, error } = await (await db()).from('tickets').update({ callback_slot: slot, callback_language: data.language, status: 'new', assigned_to: null, updated_at: new Date().toISOString() })
+      .eq('id', row.id).eq('status', row.status).select('id').maybeSingle();
     if (error) throw new Error('Could not change the call.');
+    if (!saved) throw new Error('This call has changed. Please reload.');
+    if (await tooManyAt(slot, row.id)) { await putBack(row, slot); throw new Error(TAKEN); }
     await history(row, { id: 'CUSTOMER', role: 'customer' }, 'callback_changed', 'new', `New time ${slot} (${data.language.toUpperCase()})`);
     return { ok: true };
   });
@@ -197,6 +225,11 @@ export const confirmCall = createServerFn({ method: 'POST' })
     const { data: updated } = await (await db()).from('tickets').update({ status: 'in_progress', assigned_to: actor.id, taken_by: actor.id, updated_at: now })
       .eq('id', row.id).eq('status', 'new').select('id').maybeSingle();
     if (!updated) throw new Error('Someone else has already handled this call. The calendar is up to date now.');
+    // Two calls confirmed at once by one person (two tabs): the second goes back to waiting.
+    if ((await openCalls()).some((c) => c.id !== row.id && c.assigned_to === actor.id && c.status !== 'new' && c.callback_slot === row.callback_slot)) {
+      await (await db()).from('tickets').update({ status: 'new', assigned_to: null, taken_by: null }).eq('id', row.id).eq('status', 'in_progress');
+      throw new Error('You already have a call at that time. Suggest another time instead.');
+    }
     await history(row, actor, 'callback_confirmed', 'in_progress', `Confirmed by ${actor.id} for ${row.callback_slot}; Doc07 s7`);
     const { logActivity } = await import('./activity.server');
     await logActivity(context, { accountId: actor.id, role: actor.role }, { action: 'confirm_call', inputs: { slot: row.callback_slot },
@@ -217,6 +250,7 @@ export const suggestCallTime = createServerFn({ method: 'POST' })
     const { data: updated } = await (await db()).from('tickets').update({ status: 'waiting_on_customer', assigned_to: actor.id, taken_by: actor.id, callback_slot: slot, updated_at: new Date().toISOString() })
       .eq('id', row.id).eq('status', 'new').select('id').maybeSingle();
     if (!updated) throw new Error('Someone else has already handled this call. The calendar is up to date now.');
+    if (await tooManyAt(slot, row.id)) { await putBack(row, slot); throw new Error('That time was just taken. Pick another of your free times.'); }
     await history(row, actor, 'callback_new_time', 'waiting_on_customer', `${actor.id} suggested ${slot} instead of ${row.callback_slot}; Doc07 s7`);
     const { logActivity } = await import('./activity.server');
     await logActivity(context, { accountId: actor.id, role: actor.role }, { action: 'suggest_call_time', inputs: { from: row.callback_slot, to: slot },

@@ -59,7 +59,7 @@ export function CallPicker({ mode, question, progress, onDone, onClose }: {
       else await bookFn({ data: { customerId, slot, language: callLang, progressSummary: progress, ...(question ? { question: question.slice(0, 300) } : {}) } });
     },
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["my_calls", customerId] }); void qc.invalidateQueries({ queryKey: ["call_availability", customerId] }); onDone(); },
-    onError: (e) => { setError(e instanceof Error && e.message ? e.message : c.error); void avail.refetch(); },
+    onError: (e) => { const m = e instanceof Error ? e.message : ""; setError(/just taken/.test(m) ? c.justTaken : /already have a call/.test(m) ? c.sameTime : c.error); void avail.refetch(); },
   });
 
   // Month grid, Monday first.

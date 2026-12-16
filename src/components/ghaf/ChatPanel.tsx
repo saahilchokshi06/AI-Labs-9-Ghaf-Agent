@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { RotateCcw, Send, ThumbsDown, ThumbsUp, Minus, X } from "lucide-react";
 import { TreeLogo } from "./TreeLogo";
 import { useAppState } from "./app-state";
 import { OutcomeBanner } from "./OutcomeBanner";
+import { OfficerMessages, type OfficerMessage } from "./OfficerMessages";
 import { BookCallButton, CallPicker, MyCalls, progressText, type CallPickerMode } from "./BookCallDialog";
 import { saveChatFeedback } from "@/lib/customer-extras.functions";
 import type { CheckResult } from "@/lib/document-check";
@@ -14,6 +15,9 @@ import type { ExtraRequest } from "@/lib/document-setup";
 import { docName } from "@/lib/documents-i18n";
 import { Button } from "@/components/ui/button";
 
+/** After these the customer starts typing; officer messages sit between the two. */
+const OPENING = /^(intro|doc|extra)-/;
+
 interface Msg {
   id: string;
   from: "bot" | "me";
@@ -21,7 +25,7 @@ interface Msg {
   result?: CheckResult;
 }
 
-export function ChatPanel({ toSend, sent, held, empty = false, locked = false, extraRequests = [], onMinimise, onClose }: { toSend: number; sent: number; held: number; empty?: boolean; locked?: boolean; extraRequests?: (ExtraRequest & { documentName: string })[]; onMinimise?: () => void; onClose?: () => void }) {
+export function ChatPanel({ toSend, sent, held, empty = false, locked = false, extraRequests = [], officerMessages = [], onMinimise, onClose }: { toSend: number; sent: number; held: number; empty?: boolean; locked?: boolean; extraRequests?: (ExtraRequest & { documentName: string })[]; officerMessages?: OfficerMessage[]; onMinimise?: () => void; onClose?: () => void }) {
   const { t, lang, customerId, currentCustomer, checkEvents, personRequests, requestPerson, handoverError, handoverBusy } = useAppState();
   const sendFeedback = useServerFn(saveChatFeedback);
   const [ratings, setRatings] = useState<Record<string, "up" | "down">>({});
@@ -79,7 +83,8 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
   }, [checkEvents, lang]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "nearest" });
-  }, [msgs]);
+  }, [msgs, officerMessages.length]);
+  const lastOpening = msgs.reduce((at, m, i) => (OPENING.test(m.id) ? i : at), -1);
 
   const ask = async (intent: Intent, userText: string) => {
     try {
@@ -137,8 +142,9 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
         )}
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
-        {msgs.map((m) => (
-          <div key={m.id} className={cn("flex flex-col", m.from === "me" ? "items-end" : "items-start")}>
+        {msgs.map((m, i) => (
+          <Fragment key={m.id}>
+          <div className={cn("flex flex-col", m.from === "me" ? "items-end" : "items-start")}>
             {m.result ? (
               <div className="w-full max-w-[92%]">
                 <OutcomeBanner result={m.result} compact />
@@ -183,6 +189,8 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
               </div>
             )}
           </div>
+          {i === lastOpening && <OfficerMessages messages={officerMessages} />}
+          </Fragment>
         ))}
         <MyCalls onChange={(call) => setPicker({ kind: "change", call })} />
         <div ref={endRef} />

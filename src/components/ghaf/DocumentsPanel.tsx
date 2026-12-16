@@ -1,3 +1,4 @@
+import { ruleText } from '@/lib/rule-text';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -241,9 +242,9 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
 
     <div>
       <h2 className="text-xl font-bold">{docName(row.document_code, row.document_type, lang)}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">{row.extraRequest ? (lang === "ar" ? row.extraRequest.reasonAr : row.extraRequest.reasonEn) : row.why_not_valid_or_current}</p>
-      {(lang === "ar" ? row.ruleTextAr : row.ruleTextEn) ? <p className="mt-3 text-sm">{lang === "ar" ? row.ruleTextAr : row.ruleTextEn}</p> : row.rule && <p className="mt-3 text-sm"><span className="font-medium">{t.needs}: </span>{row.rule.valid_rule}<br />
-        <span className="font-medium">{t.issuedWithin}: </span>{row.rule.issued_within}</p>}
+      <p className="mt-1 text-sm text-muted-foreground">{row.extraRequest ? (lang === "ar" ? row.extraRequest.reasonAr : row.extraRequest.reasonEn) : ruleText(row.why_not_valid_or_current, lang)}</p>
+      {(lang === "ar" ? row.ruleTextAr : row.ruleTextEn) ? <p className="mt-3 text-sm">{lang === "ar" ? row.ruleTextAr : row.ruleTextEn}</p> : row.rule && <p className="mt-3 text-sm"><span className="font-medium">{t.needs}: </span>{ruleText(row.rule.valid_rule, lang)}<br />
+        <span className="font-medium">{t.issuedWithin}: </span>{ruleText(row.rule.issued_within, lang)}</p>}
     </div>
 
     <ol className="flex flex-wrap items-center gap-3 border-y border-border py-3" aria-label="Form steps">

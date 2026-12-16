@@ -3,6 +3,8 @@ import { streamResponse, GatewayError } from '@lovable.dev/ai-gateway';
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { dubaiToday } from './review-dates';
 import { AI_PERSON, capWords, AI_DECIDES, AI_NOT_IN_DATA, AI_SENIOR_DECIDES, checkAnswer, customerIdIn, cutoffFrom, stopRule, type AskAnswer, type AskInput } from './ai-assist';
+import { aiBlock } from './ai-limit';
+import { readAiStatus } from './ai-limit.server';
 import type { Viewer } from './accounts';
 
 const MODEL = 'openai/gpt-6-luna' as const;
@@ -74,6 +76,8 @@ async function callModel(question: string, lang: 'en' | 'ar', facts: unknown): P
 export async function askAI(viewer: Viewer, input: AskInput): Promise<AskAnswer> {
   const customerId = customerIdIn(input.question) ?? input.customerId;
   const stop = stopRule(input.question);
+  const blocked = aiBlock(await readAiStatus(), !stop);
+  if (blocked) throw new Error(blocked);
   let result: AskAnswer;
   if (stop) {
     result = { kind: stop, answer: stop === 'person' ? AI_PERSON : stop === 'senior_decision' ? AI_SENIOR_DECIDES : AI_DECIDES, sources: [stop === 'person' ? 'Doc06 A7' : 'Doc07 s7'] };

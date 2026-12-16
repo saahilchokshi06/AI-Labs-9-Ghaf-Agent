@@ -1,3 +1,4 @@
+import { ruleText } from '@/lib/rule-text';
 import { StaffAskAI } from './StaffAskAI';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -125,7 +126,7 @@ export function StaffFindCustomer({
               ) : split.toSend.map((r) => (
                 <li key={r.document_code} className="py-2">
                   <span className="font-semibold">{r.document_code}</span> — {r.document_type}
-                  {r.why_not_valid_or_current && <p className="text-xs text-muted-foreground">{r.why_not_valid_or_current}</p>}
+                  {r.why_not_valid_or_current && <p className="text-xs text-muted-foreground">{ruleText(r.why_not_valid_or_current, lang)}</p>}
                 </li>
               ))}
             </ul>
