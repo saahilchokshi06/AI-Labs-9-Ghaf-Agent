@@ -1,3 +1,4 @@
+import { clearTrail } from "@/lib/back-trail";
 import type React from "react";
 import { Link } from "@tanstack/react-router";
 import { Moon, Sun, Type } from "lucide-react";
@@ -125,6 +126,7 @@ function SignOutButton() {
     signOutState.active = true;
     try { sessionStorage.setItem("ghaf-signed-out", "1"); } catch { /* storage blocked */ }
     try {
+      clearTrail();
       await navigate({ to: "/", replace: true });
       await queryClient.cancelQueries();
       queryClient.clear();

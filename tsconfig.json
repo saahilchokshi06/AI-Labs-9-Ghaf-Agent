@@ -1,5 +1,5 @@
 {
-  "exclude": ["src/demo", "src/test/demo-seed.test.ts"],
+  "exclude": ["src/demo", "src/test/demo-seed.test.ts", "src/test/demo-insights.test.ts"],
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",

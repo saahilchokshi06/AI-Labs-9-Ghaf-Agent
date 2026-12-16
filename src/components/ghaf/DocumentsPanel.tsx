@@ -47,13 +47,13 @@ export function DocumentsPanel({ rows, selected, onSelect, onBack, onPerson, emb
   const selectedSlot=slots.find(s=>s.documentCode===code&&s.slot===slot);
   if (!current) {
     return <section className="space-y-6">
-      {!embedded && <BackBar spaced={false} trail={[c.heading]} onBack={onBack} />}
+      {!embedded && <BackBar spaced={false} inPage trail={[c.heading]} onBack={onBack} />}
       <DocumentsLibrary embedded={embedded} onUpload={(docCode, docSlot) => onSelect(`${docCode}:${docSlot}`)} onPerson={onPerson} />
     </section>;
   }
   const slotName = (current.slots ?? 1) > 1 ? slotLabel({ documentCode: current.document_code, documentType: '', slot, slots: current.slots ?? 1, held: false, latest: null }, DOCUMENTS_STRINGS[lang]) : null;
   return <section className="space-y-6">
-    <BackBar spaced={false} trail={[t.nav.overview, embedded ? t.nav.vault : DOCUMENTS_STRINGS[lang].heading, c.heading]} onBack={() => onSelect(null)} />
+    <BackBar spaced={false} inPage trail={[t.nav.overview, embedded ? t.nav.vault : DOCUMENTS_STRINGS[lang].heading, c.heading]} onBack={() => onSelect(null)} />
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h1 className="text-3xl font-bold">{c.heading}</h1>
       {remainingCount > 0 && (

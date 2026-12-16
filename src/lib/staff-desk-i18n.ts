@@ -47,7 +47,7 @@ const en = {
   tk: {
     chips: { open: 'All open', due: 'Due soon', new: 'New', approval: 'Waiting for approval', waiting: 'Waiting on customer', closed: 'Closed' },
     onlyMine: 'Only mine', count: (n: number) => `${n} ticket${n === 1 ? '' : 's'}`, due: 'Review due', assigned: 'Assigned to',
-    nobody: 'Not assigned', assignTo: (code: string) => `Assign ${code}`, assignedOk: (code: string, id: string) => `${code} assigned to ${id}`,
+    nobody: 'Unassigned', you: (id: string) => `${id} (you)`, assignTo: (code: string) => `Assign ${code}`, assignedOk: (code: string, id: string) => `${code} assigned to ${id}`,
     lateBy: (h: number) => `${h} working hours late`, hoursLeft: (h: number) => `${h} working hours left`,
   },
   cu: {
@@ -169,7 +169,7 @@ const ar: Strings = {
   tk: {
     chips: { open: 'كل المفتوحة', due: 'يحين قريباً', new: 'جديدة', approval: 'بانتظار الموافقة', waiting: 'بانتظار العميل', closed: 'مغلقة' },
     onlyMine: 'تذاكري فقط', count: (n) => `${n} تذكرة`, due: 'موعد المراجعة', assigned: 'مسندة إلى',
-    nobody: 'غير مسندة', assignTo: (code) => `إسناد ${code}`, assignedOk: (code, id) => `أُسندت ${code} إلى ${id}`,
+    nobody: 'غير مسندة', you: (id) => `${id} (أنت)`, assignTo: (code) => `إسناد ${code}`, assignedOk: (code, id) => `أُسندت ${code} إلى ${id}`,
     lateBy: (h) => `متأخرة ${h} ساعة عمل`, hoursLeft: (h) => `باقي ${h} ساعة عمل`,
   },
   cu: {

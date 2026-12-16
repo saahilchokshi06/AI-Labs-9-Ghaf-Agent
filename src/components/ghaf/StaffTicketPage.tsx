@@ -7,7 +7,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { Check, HelpCircle, Minus, Plus, X } from 'lucide-react';
 import { TopBar } from '@/components/ghaf/TopBar';
 import { useAppState } from '@/components/ghaf/app-state';
-import { closedAt, shortDay, StatusPill, TypeIcon, WaitingChip } from '@/components/ghaf/StaffTicketList';
+import { closedAt, ownerLabel, shortDay, StatusPill, TypeIcon, WaitingChip } from '@/components/ghaf/StaffTicketList';
 import { TicketCallCard } from '@/components/ghaf/TicketCallCard';
 import { isCustomerReview, ticketFlow, ticketGuide } from '@/lib/ticket-guide';
 import { Button } from '@/components/ui/button';
@@ -214,10 +214,10 @@ export function StaffTicketPage({ ticketCode }: { ticketCode: string }) {
                     onChange={(e) => { if (e.target.value) assign.mutate({ ticketId: tk.id, assignee: e.target.value }); }}
                     className="min-h-10 w-full max-w-[14rem] rounded-full border border-border bg-background px-3 text-sm">
                     {!tk.assigned_to && <option value="">{DESK_STRINGS[lang].tk.nobody}</option>}
-                    {tk.assigned_to && !assignOptions.some((m) => m.id === tk.assigned_to) && <option value={tk.assigned_to}>{tk.assigned_to}</option>}
-                    {assignOptions.map((m) => <option key={m.id} value={m.id}>{m.id} · {s.roles[m.role]}</option>)}
+                    {tk.assigned_to && !assignOptions.some((m) => m.id === tk.assigned_to) && <option value={tk.assigned_to}>{ownerLabel(tk, actor.id, lang)}</option>}
+                    {assignOptions.map((m) => <option key={m.id} value={m.id}>{m.id === actor.id ? DESK_STRINGS[lang].tk.you(m.id) : m.id} · {s.roles[m.role]}</option>)}
                   </select>
-                ) : <span className="text-sm font-semibold">{tk.assigned_to ?? tk.decided_by ?? '—'}</span>}
+                ) : <span className="text-sm font-semibold">{ownerLabel(tk, actor.id, lang)}</span>}
               </dd>
             </div>
           </dl>
@@ -291,7 +291,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 function TicketBack({ trail }: { trail: string[] }) {
   const navigate = useNavigate();
-  return <BackBar spaced={false} trail={trail} onBack={() => void navigate({ to: '/staff', search: { tab: 'tickets' } })} />;
+  return <BackBar spaced={false} trail={trail} onBack={() => void navigate({ to: '/staff', search: { tab: 'tickets' }, replace: true })} />;
 }
 
 function DocumentReview({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lang: 'en' | 'ar' }) {
