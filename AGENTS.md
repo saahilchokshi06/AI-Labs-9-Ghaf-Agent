@@ -30,7 +30,9 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
-- All chat replies go through `getReply` in src/lib/chat.ts — single seam for the future model connection.
+- Fixed chat replies go through `getReply` in src/lib/chat.ts. A signed-in customer's free text goes to `askNabat` (src/lib/nabat*.ts): rules in code first (other customer, person, exception, more than 3 questions in one message, decision, more than 5 AI answers in a minute), then Gemini, then `guardNabat`. An answer that fails a check, or no answer, shows the getReply text. The public home page chat never calls the AI. Why: the AI explains, a person decides.
+- Nabat, file reading and staff "Ask the AI" call Google Gemini through src/lib/gemini.server.ts with the team's own key, secret `GEMINI_API_KEY` (optional `GEMINI_MODEL`). Team 9 chose its own key here, so none of them use Lovable's gateway. Every answer to a customer or officer passes `brokenRule` in src/lib/ai-guard.ts; src/test/ai-guard.test.ts holds the wrong answers it must block. Never import gemini.server.ts in browser code. Why: the key must never reach a visitor.
+- File reading (src/lib/file-reading*.ts) reports clarity and dates only; `guardReading` decides what may be used, the customer confirms every date, and passports and Emirates IDs never go to an outside AI (`AI_HOST`). Every AI call writes a row to ai_activity_log, has a daily limit, and stops with the senior officer's AI switch. Why: no log, no answer.
 - UI copy lives in src/lib/i18n.ts (en/ar); layout uses logical classes (ms/me/start/end) so RTL flips automatically.
 - Language lives in app-state; getMyAccount determines login and role, and business_profiles authorizes the active business in route search. Why: a business picker cannot grant access.
 - public.periodic_review is an imported, read-only copy of periodic_review.csv; the app never edits its source columns. Why: the bank's system is the source of truth.

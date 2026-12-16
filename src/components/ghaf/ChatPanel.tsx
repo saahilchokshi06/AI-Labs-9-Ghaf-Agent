@@ -10,6 +10,8 @@ import { saveChatFeedback } from "@/lib/customer-extras.functions";
 import type { CheckResult } from "@/lib/document-check";
 import { isHandoverRequest } from "@/lib/handover";
 import { getReply, type Intent } from "@/lib/chat";
+import { askNabat } from "@/lib/nabat.functions";
+import { NABAT_STRINGS, nabatSourceLine, type NabatSource } from "@/lib/nabat";
 import { cn } from "@/lib/utils";
 import type { ExtraRequest } from "@/lib/document-setup";
 import { docName } from "@/lib/documents-i18n";
@@ -23,11 +25,18 @@ interface Msg {
   from: "bot" | "me";
   text: string;
   result?: CheckResult;
+  /** Written by the AI: labelled, with its source. */
+  ai?: { sources: NabatSource[] };
 }
 
 export function ChatPanel({ toSend, sent, held, empty = false, locked = false, extraRequests = [], officerMessages = [], onMinimise, onClose }: { toSend: number; sent: number; held: number; empty?: boolean; locked?: boolean; extraRequests?: (ExtraRequest & { documentName: string })[]; officerMessages?: OfficerMessage[]; onMinimise?: () => void; onClose?: () => void }) {
   const { t, lang, customerId, currentCustomer, checkEvents, personRequests, requestPerson, handoverError, handoverBusy } = useAppState();
   const sendFeedback = useServerFn(saveChatFeedback);
+  const sendQuestion = useServerFn(askNabat);
+  const [thinking, setThinking] = useState(false);
+  const chatOf = `${customerId}:${lang}`;
+  const currentChat = useRef(chatOf);
+  currentChat.current = chatOf;
   const [ratings, setRatings] = useState<Record<string, "up" | "down">>({});
   const eventReply = (result: (typeof checkEvents)[number]): Msg => ({
     id: `doc-${result.submissionKey}`,
@@ -83,18 +92,43 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
   }, [checkEvents, lang]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "nearest" });
-  }, [msgs, officerMessages.length]);
+  }, [msgs, officerMessages.length, thinking]);
   const lastOpening = msgs.reduce((at, m, i) => (OPENING.test(m.id) ? i : at), -1);
 
+  const fixedReply = (intent: Intent, userText: string) =>
+    getReply(intent, userText, { lang, toSend, sent, held, ownId: customerId, ownBusiness: currentCustomer?.business_name ?? null, profileLocked: locked });
+
   const ask = async (intent: Intent, userText: string) => {
+    const key = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const mine: Msg = { id: `me-${key}`, from: "me", text: userText };
+    const bot = (reply: string, ai?: Msg["ai"]): Msg => ({ id: `bot-${key}`, from: "bot", text: reply, ...(ai ? { ai } : {}) });
+    const handover = intent === "person" || (intent === "free_text" && isHandoverRequest(userText));
+    if (intent === "free_text" && !handover && !locked && !empty && customerId) return askTheAI(userText, mine, bot);
     try {
-      const reply = intent === 'person' || (intent === 'free_text' && isHandoverRequest(userText))
-        ? await requestPerson({ text: userText, source: 'chat', publish: false })
-        : getReply(intent, userText, { lang, toSend, sent, held, ownId: customerId, ownBusiness: currentCustomer?.business_name ?? null, profileLocked: locked });
-      const key = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      setMsgs((m) => [...m, { id: `me-${key}`, from: "me", text: userText }, { id: `bot-${key}`, from: "bot", text: reply }]);
+      const reply = handover ? await requestPerson({ text: userText, source: 'chat', publish: false }) : fixedReply(intent, userText);
+      setMsgs((m) => [...m, mine, bot(reply)]);
       if (intent === "free_text") setText("");
     } catch { /* Shared retryable save error; never claim an unrecorded handover. */ }
+  };
+
+  /** The AI answers from this customer's own list. If it can't, or its answer breaks a rule, the fixed reply is shown. */
+  const askTheAI = async (userText: string, mine: Msg, bot: (reply: string, ai?: Msg["ai"]) => Msg) => {
+    const recent = msgs.flatMap((m, i) => (m.ai && msgs[i - 1]?.from === "me" ? [{ question: msgs[i - 1]!.text.slice(0, 1000), answer: m.text.slice(0, 1000) }] : [])).slice(-3);
+    setMsgs((m) => [...m, mine]);
+    setText("");
+    setThinking(true);
+    try {
+      const answer = await sendQuestion({ data: { customerId: customerId!, lang, text: userText, recent } }).catch(() => null);
+      if (answer?.slowDown) setText((typed) => typed || userText); // so the customer can shorten it or send it again
+      let reply = answer?.text ?? fixedReply("free_text", userText);
+      if (answer?.handover) {
+        // Say that a person will review it only once the request is saved.
+        const saved = await requestPerson({ text: t.chips.person, source: "chat", publish: false }).catch(() => null);
+        if (!saved) reply = fixedReply("free_text", userText);
+        else if (!reply.includes(saved)) reply = `${reply} ${saved}`;
+      }
+      if (currentChat.current === chatOf) setMsgs((m) => [...m, bot(reply, answer?.ai ? { sources: answer.sources } : undefined)]);
+    } finally { setThinking(false); }
   };
 
   const rate = (messageKey: string, rating: "up" | "down") => {
@@ -107,20 +141,21 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
 
   return (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-2xl">
-      <div className="flex items-center gap-3 border-b border-border p-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border p-4">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary text-lime">
           <TreeLogo />
         </span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-28">
           <p className="truncate font-semibold">{t.assistant}</p>
-          <p className="flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground">
-            <span className="h-2 w-2 rounded-full bg-primary" /> {t.aiAssistant}
+          <p className="flex items-center gap-1.5 whitespace-nowrap text-[0.8125rem] text-muted-foreground">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-primary" /> {t.aiAssistant}
           </p>
         </div>
         <Button
           type="button"
           variant="ghost"
           size="icon"
+          disabled={thinking}
           onClick={() => setMsgs(intro())}
           aria-label={t.restart}
           title={t.restart}
@@ -152,11 +187,16 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
             ) : (
               <p
                 className={cn(
-                  "max-w-[88%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed",
+                  "max-w-[88%] whitespace-pre-line rounded-2xl px-4 py-2.5 text-sm leading-relaxed",
                   m.from === "me" ? "bg-tint text-foreground" : "bg-muted text-foreground",
                 )}
               >
                 {m.text}
+              </p>
+            )}
+            {m.ai && (
+              <p className="mt-1 px-1 text-[0.8125rem] text-muted-foreground">
+                {NABAT_STRINGS[lang].badge}{m.ai.sources.length > 0 && ` · ${nabatSourceLine(m.ai.sources, lang)}`}
               </p>
             )}
             {m.from === "bot" && (
@@ -192,6 +232,7 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
           {i === lastOpening && <OfficerMessages messages={officerMessages} />}
           </Fragment>
         ))}
+        {thinking && <p className="w-fit rounded-2xl bg-muted px-4 py-2.5 text-sm text-muted-foreground">{NABAT_STRINGS[lang].thinking}</p>}
         <MyCalls onChange={(call) => setPicker({ kind: "change", call })} />
         <div ref={endRef} />
       </div>
@@ -217,20 +258,21 @@ export function ChatPanel({ toSend, sent, held, empty = false, locked = false, e
           onSubmit={(e) => {
             e.preventDefault();
             const v = text.trim();
-            if (!v) return;
+            if (!v || thinking) return;
             void ask("free_text", v);
           }}
         >
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
+            maxLength={500}
             placeholder={t.placeholder}
             aria-label={t.placeholder}
             className="min-h-11 min-w-0 flex-1 rounded-full border border-input bg-background px-4 py-2 text-sm outline-hidden focus:ring-2 focus:ring-ring"
           />
           <Button
             type="submit"
-            disabled={handoverBusy}
+            disabled={handoverBusy || thinking}
             className="flex min-h-11 items-center gap-1.5 rounded-full bg-gold px-4 py-2 text-sm font-semibold text-gold-foreground hover:bg-gold/90"
           >
             <Send className="h-4 w-4 rtl:-scale-x-100" /> {t.send}

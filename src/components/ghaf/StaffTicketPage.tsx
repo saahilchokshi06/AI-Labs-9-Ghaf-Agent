@@ -1,3 +1,5 @@
+import { FILE_READING_STRINGS } from '@/lib/file-reading-i18n';
+import { StaffFileReading } from './FileReading';
 import { ruleText } from '@/lib/rule-text';
 import { dubaiDateTime } from '@/lib/review-dates';
 import { StaffAskAI } from './StaffAskAI';
@@ -337,6 +339,7 @@ function DocumentReview({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lan
             </ul>
           )}
           <Preview customerId={tk.customer_id} uploadId={current.id} mimeType={current.mimeType} pages={current.pageCount} t={t} />
+          {d.fileReading && current.isLatest && <StaffFileReading reading={d.fileReading} />}
         </>
       ) : <p className="text-sm text-muted-foreground">{t.noFile}</p>}
 
@@ -344,7 +347,7 @@ function DocumentReview({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lan
         <div className="space-y-3 rounded-2xl border border-dashed border-border bg-muted/30 p-4" data-testid="precheck">
           <div>
             <h3 className="font-bold">{t.precheckTitle}</h3>
-            <p className="text-[0.8125rem] text-muted-foreground">{t.precheckNote}</p>
+            <p className="text-[0.8125rem] text-muted-foreground">{d.fileReading ? FILE_READING_STRINGS[lang].staff.precheckNote : t.precheckNote}</p>
           </div>
           <ul className="space-y-2 text-sm">
             {CHECK_KEYS.map((k) => (
@@ -394,7 +397,7 @@ function CheckSummary({ d, t, lang }: { d: TicketDetail; t: TicketStrings; lang:
   if (pc.ruleFailed) flags.push(t.flagRuleFailed(t.ruleNames[pc.ruleFailed] ?? pc.ruleFailed));
   return (
     <section className="space-y-3 rounded-3xl border border-border bg-card p-5" data-testid="precheck-summary">
-      <div><h2 className="text-lg font-bold">{t.precheckTitle}</h2><p className="text-[0.8125rem] text-muted-foreground">{t.precheckNote}</p></div>
+      <div><h2 className="text-lg font-bold">{t.precheckTitle}</h2><p className="text-[0.8125rem] text-muted-foreground">{d.fileReading ? FILE_READING_STRINGS[lang].staff.precheckNote : t.precheckNote}</p></div>
       <ul className="grid gap-2 sm:grid-cols-5">
         {CHECK_KEYS.map((key) => (
           <li key={key} className={cn('flex items-center gap-2 rounded-2xl border px-3 py-2.5 text-[0.8125rem] font-medium',

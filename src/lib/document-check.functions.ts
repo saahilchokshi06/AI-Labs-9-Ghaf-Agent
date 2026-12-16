@@ -6,13 +6,13 @@ import { customerIdSchema } from './accounts';
 import { answersSchema, evaluateDocument, type CheckResult } from './document-check';
 
 const selectionSchema = z.object({ customerId: customerIdSchema, documentCode: z.string().regex(/^[A-Z]{2,3}$/) }).strict();
-const submissionSchema = selectionSchema.extend({ submissionKey: z.uuid(), answers: answersSchema, fileSelected: z.literal(true), lang: z.enum(['en', 'ar']).default('en') }).strict();
+const submissionSchema = selectionSchema.extend({ submissionKey: z.uuid(), answers: answersSchema, fileSelected: z.literal(true), readingKey: z.uuid().optional(), lang: z.enum(['en', 'ar']).default('en') }).strict();
 
 export const submitDocumentCheck = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => submissionSchema.parse(input))
   .handler(async ({ data, context }): Promise<{ status: 'complete'; result: CheckResult }> => {
-    const { requireCustomer } = await import('./viewer.server'); await requireCustomer(context, data.customerId);
+    const { requireCustomer } = await import('./viewer.server'); const viewer = await requireCustomer(context, data.customerId);
     // Public, restricted demo operation: never use this allowlist as real customer authorization.
     const { supabaseAdmin } = await import('@/integrations/supabase/client.server');
     const { buildCustomerReview } = await import('./review.server');
@@ -52,6 +52,8 @@ export const submitDocumentCheck = createServerFn({ method: 'POST' })
       if (retry.rule_snapshot) rule = retry.rule_snapshot as unknown as typeof rule;
       return { status: 'complete', result: makeResult(retry) };
     }
+    // For the officer: what the AI read in the file, next to the date the customer confirmed.
+    if (data.readingKey) { const { logConfirmation } = await import('./file-reading.server'); await logConfirmation(viewer, { ...data, readingKey: data.readingKey }); }
     return { status: 'complete', result: makeResult(entry) };
   });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { demoInsights } from '@/demo/insights';
 import { buildSeed } from '@/demo/seed';
-import { DEMO_ANSWER } from '@/demo/shims/ai-gateway';
+import { DEMO_ANSWER } from '@/demo/shims/gemini';
 import { checkAnswer } from '@/lib/ai-assist';
 import { insightsResponseSchema, defaultInsightsDates } from '@/lib/insights';
 
@@ -68,5 +68,5 @@ describe('demo Insights on the seeded data', () => {
 });
 
 describe('demo "Ask the AI"', () => {
-  it('shows its fixed explanation: the answer check lets it through', () => expect(checkAnswer(JSON.parse(DEMO_ANSWER).answer, '{}', [], ['TL', 'ADR'], [])).toBe(true));
+  it('shows its fixed explanation: the answer check lets it through', () => expect(checkAnswer(DEMO_ANSWER.answer, '{}', [], ['TL', 'ADR'], [])).toBe(true));
 });

@@ -8,7 +8,7 @@ vi.mock('@/integrations/supabase/auth-middleware', () => import('@/demo/shims/au
 vi.mock('@supabase/supabase-js', async () => ({ createClient: () => demoClient }));
 vi.stubEnv('SUPABASE_URL', 'https://demo.test');
 vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'test-only');
-vi.mock('@lovable.dev/ai-gateway', () => import('@/demo/shims/ai-gateway'));
+vi.mock('@/lib/gemini.server', () => import('@/demo/shims/gemini'));
 vi.mock('@tanstack/react-router', async (orig) => ({ ...(await orig<object>()), Link: ({ children }: { children: React.ReactNode }) => <a href="#x">{children}</a> }));
 vi.mock('@/components/ghaf/app-state', async () => { const { STRINGS } = await import('@/lib/i18n'); return { useAppState: () => ({ t: STRINGS.en, lang: 'en', customerId: 'CU-00436' }) }; });
 

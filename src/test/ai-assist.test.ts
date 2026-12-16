@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capWords, checkAnswer, cutoffFrom, stopRule } from '@/lib/ai-assist';
+import { capWords, checkAnswer, DRAFT_WORDS, stopRule } from '@/lib/ai-assist';
 
 describe('Ask the AI stop rules', () => {
   it('decisions go to a compliance officer', () => {
@@ -10,16 +10,13 @@ describe('Ask the AI stop rules', () => {
   it('exceptions or more time go to a senior compliance officer', () => {
     expect(stopRule('Can CU-00436 have more time?')).toBe('senior_decision');
     expect(stopRule('Grant an exception for the SOF')).toBe('senior_decision');
+    expect(stopRule('Write an email giving them two more weeks.')).toBe('senior_decision');
+    expect(stopRule('Say they must reply by 31 January or we close the account')).toBe('decision');
   });
   it('drafts and explanations go to the model', () => {
     expect(stopRule('Draft the request for CU-00436')).toBeNull();
     expect(stopRule('Why do we need the board resolution?')).toBeNull();
   });
-});
-
-describe('cutoff date counted from today', () => {
-  it('subtracts issued_within months', () => expect(cutoffFrom('3 months for a utility bill', '2026-12-14')).toBe('2026-09-14'));
-  it('no limit has no cutoff', () => expect(cutoffFrom('No limit', '2026-12-14')).toBeNull());
 });
 
 describe('answer check', () => {
@@ -32,5 +29,10 @@ describe('answer check', () => {
 
 describe('person and length', () => {
   it('"Are you a person?" gets the fixed AI reply', () => expect(stopRule('Are you a person?')).toBe('person'));
+  it('an email is not cut off and keeps its lines', () => {
+    const email = ['Dear customer,', ...Array(7).fill('- Board resolution: the copy we hold is too old. Send one issued on or after 16 Dec 2025, signed, with the name of each person.'), 'Kind regards,', 'Ghaf Bank'].join('\n');
+    expect(capWords(email, DRAFT_WORDS)).toBe(email);
+    expect(capWords('One line.\nTwo lines.\nThree lines.', 5)).toBe('One line.\nTwo lines.');
+  });
   it('answers stay under 120 words', () => expect(capWords(Array(200).fill('Send it.').join(' '), 120).split(/\s+/).length).toBeLessThan(120));
 });

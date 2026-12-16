@@ -6,6 +6,7 @@ import { canRelease, canResolve, OUTCOME_STATUS, resolutionProblem, resolveSchem
 import { actorFromViewer, normalizeChecks, type TicketHistoryRow, type TicketRow } from './staff';
 import type { DocumentSlot } from './documents';
 import { ticketActivityAction } from './activity';
+import { FILE_READ_CONFIRMED, savedConfirmationSchema, type SavedConfirmation } from './file-reading';
 
 export interface TicketUpload { id: string; slot: number; fileName: string; mimeType: string; uploadedAt: string; pageCount: number | null; isLatest: boolean }
 export type PreMark = 'pass' | 'fail' | 'unknown';
@@ -21,6 +22,8 @@ export interface TicketDetail {
   slots: DocumentSlot[];
   uploads: TicketUpload[];
   precheck: PreCheck | null;
+  /** What the AI read in the file, next to what the customer confirmed. Null when the AI did not read it. */
+  fileReading: SavedConfirmation | null;
   exception: { words: string | null; checked: string | null; detail: string | null } | null;
   profile: null | { businessType: string | null; country: string | null; licensed: boolean | null; sectors: string[]; higherRisk: boolean; preferredLanguage: 'en' | 'ar' };
   contact: { reminders: number; lastReminder: string | null; lastMessage: { body: string; createdAt: string } | null };
@@ -113,6 +116,14 @@ export const getTicketDetail = createServerFn({ method: 'POST' })
       };
     }
 
+    let fileReading: SavedConfirmation | null = null;
+    if (key && ticket.document_code) {
+      const { data: read } = await supabaseAdmin.from('ai_activity_log').select('answer, customer_id, answer_kind').eq('id', key).maybeSingle();
+      if (read?.answer_kind === FILE_READ_CONFIRMED && read.customer_id === cid) {
+        try { fileReading = savedConfirmationSchema.parse(JSON.parse(read.answer)); } catch { fileReading = null; }
+      }
+    }
+
     let exception: TicketDetail['exception'] = null;
     if (ticket.ticket_type === 'exception' || !ticket.document_code) {
       const ev = (raw as { source_event_key?: string | null }).source_event_key ?? '';
@@ -141,7 +152,7 @@ export const getTicketDetail = createServerFn({ method: 'POST' })
       history: (hist ?? []) as TicketDetail['history'],
       slots,
       uploads: docUploads.map((u) => ({ id: u.id, slot: u.slot, fileName: u.file_name, mimeType: u.mime_type, uploadedAt: u.uploaded_at, pageCount: u.page_count, isLatest: latestIds.has(u.id) })),
-      precheck, exception, profile,
+      precheck, fileReading, exception, profile,
       contact: { reminders: Math.min(3, rem?.length ?? 0), lastReminder: rem?.[0]?.sent_at ?? null, lastMessage: msgs?.[0] ? { body: msgs[0].body, createdAt: msgs[0].created_at } : null },
       step, inReview,
     };

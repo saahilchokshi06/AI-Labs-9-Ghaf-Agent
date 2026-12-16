@@ -19,7 +19,7 @@ export default defineConfig({
       { find: /^@\/integrations\/supabase\/client$/, replacement: src("demo/shims/supabase-client.ts") },
       { find: /^@\/integrations\/supabase\/auth-middleware$/, replacement: src("demo/shims/auth-middleware.ts") },
       { find: /^@tanstack\/react-start$/, replacement: src("demo/shims/react-start.ts") },
-      { find: /^@lovable\.dev\/ai-gateway$/, replacement: src("demo/shims/ai-gateway.ts") },
+      { find: /^@\/lib\/gemini\.server$/, replacement: src("demo/shims/gemini.ts") },
       { find: /^@\/lib\/vault-pin$/, replacement: src("demo/shims/vault-pin.ts") },
       { find: /^@\//, replacement: `${src("")}` },
     ],
