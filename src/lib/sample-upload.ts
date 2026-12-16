@@ -48,8 +48,7 @@ const en = {
   blurry: 'Blurry',
   expired: 'Expired',
   tooOld: 'Issued too long ago',
-  blurNote: 'The app does not check if a page is blurry. A service officer checks that.',
-  filled: 'We filled in the dates printed on this sample.',
+  blurNote: 'Try the blurry one to see what happens when a page is not clear.',
   nothingToFill: 'This sample is ready. Answer the quick checks below.',
   error: 'We could not make the sample. Please add your own file.',
 };
@@ -60,8 +59,7 @@ const ar: typeof en = {
   blurry: 'غير واضح',
   expired: 'منتهي الصلاحية',
   tooOld: 'صادر منذ مدة طويلة',
-  blurNote: 'لا يتحقق التطبيق من وضوح الصفحة. يتحقق موظف الخدمة من ذلك.',
-  filled: 'أدخلنا لك التواريخ المطبوعة على هذا النموذج.',
+  blurNote: 'جرّب النموذج غير الواضح لترى ما يحدث عندما لا تكون الصفحة واضحة.',
   nothingToFill: 'النموذج جاهز. أجب عن الفحوصات السريعة أدناه.',
   error: 'تعذّر إنشاء النموذج. يرجى إضافة ملفك.',
 };

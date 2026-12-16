@@ -28,6 +28,11 @@ import { BUSINESS_STRINGS, businessTypeLabel } from '@/lib/businesses-i18n';
 import { saveHandover } from '@/lib/handover.functions';
 import { sampleDocumentBlob } from '@/lib/sample-document';
 import { SAMPLE_KINDS, SAMPLE_UPLOAD_STRINGS, sampleIsTooOld, sampleUpload, type SampleUploadKind } from '@/lib/sample-upload';
+import { aiMayRead, DATE_KEYS, fillDates, type FileReading, type ReadDates } from '@/lib/file-reading';
+import { prepareFile } from '@/lib/file-reading-client';
+import { readUploadedFile } from '@/lib/file-reading.functions';
+import { FILE_READING_STRINGS } from '@/lib/file-reading-i18n';
+import { FileReadingStatus, UnclearFile } from './FileReading';
 import { isSentBusinessSlot, requestedDocumentCounts, sharedFileAnswers } from '@/lib/businesses';
 
 export function DocumentsPanel({ rows, selected, onSelect, onBack, onPerson, embedded = false }: {
@@ -135,6 +140,14 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
   const [submissionKey, setSubmissionKey] = useState<string | null>(null);
   const [sample, setSample] = useState<SampleUploadKind | null>(null);
   const sm = SAMPLE_UPLOAD_STRINGS[lang];
+  // The file is checked before the form: is it clear, and which dates are printed on it?
+  const fr = FILE_READING_STRINGS[lang];
+  const readFn = useServerFn(readUploadedFile);
+  const [reading, setReading] = useState<{ key: string; from: 'ai' | 'sample'; result: FileReading | null } | null>(null);
+  const [checkingFile, setCheckingFile] = useState<'photo' | 'ai' | null>(null);
+  const [confirmed, setConfirmed] = useState<Partial<Record<(typeof DATE_KEYS)[number], boolean>>>({});
+  const readRun = useRef(0);
+  useEffect(() => () => { readRun.current++; }, []);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
 
@@ -149,11 +162,47 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
   const req = requirements(row.rule, answers);
   const options = [{ value: 'yes', label: c.yes }, { value: 'no', label: c.no }, { value: 'unsure', label: c.unsure }];
   const update = (next: CheckAnswers) => { setAnswers(next); setSubmissionKey(null); setResult(null); setJustPassed(false); setError(''); setSavedUploadId(null); setSubmittedTargets([]); setSharedResults({}); setSharedErrors({}); sharedKeys.current.clear(); };
-  const chooseFile = (chosen: File | undefined) => {
+  const firstFormStep = req.supported && (req.address || req.dates.length > 0) ? 2 : 3;
+  const readDates: ReadDates = reading?.result?.status === 'read' ? reading.result.dates : {};
+  const unclear = reading?.result?.status === 'read' && reading.result.clarity === 'unreadable' ? reading.result.problems : null;
+  const blocked = Boolean(unclear) || checkingFile !== null;
+  /** A date we filled in counts only when the customer confirms it or types another one. */
+  const needsConfirm = (key: (typeof DATE_KEYS)[number]) => Boolean(readDates[key]) && answers[key] === readDates[key]?.value && !answers[`${key}Uncertain`] && !confirmed[key];
+  const datesConfirmed = !req.dates.some(needsConfirm);
+  const readChosen = async (chosen: File, start: CheckAnswers, sampleDates: ReadDates | null) => {
+    const run = ++readRun.current, key = crypto.randomUUID();
+    const stale = () => run !== readRun.current;
+    setCheckingFile('photo'); setConfirmed({}); setReading(null); setStep(1);
+    const ready = await prepareFile(chosen).catch(() => null);
+    if (stale()) return;
+    let result: FileReading;
+    if (ready?.problems.length) {
+      result = { status: 'read', clarity: 'unreadable', problems: ready.problems, dates: {} };
+      if (customerId) void readFn({ data: { customerId, documentCode: row.document_code, readingKey: key, lang, problems: ready.problems, base64: null } }).catch(() => undefined);
+    } else if (!aiMayRead(row.document_code)) result = { status: 'not_read', why: 'id_document' };
+    else if (!ready?.base64 || !customerId) result = { status: 'not_read', why: ready?.tooBig ? 'too_big' : 'failed' };
+    else {
+      setCheckingFile('ai');
+      result = await readFn({ data: { customerId, documentCode: row.document_code, readingKey: key, lang, problems: [], base64: ready.base64 } }).catch((): FileReading => ({ status: 'not_read', why: 'failed' }));
+      if (stale()) return;
+    }
+    let from: 'ai' | 'sample' = 'ai';
+    if (sampleDates && result.status === 'not_read') { from = 'sample'; result = { status: 'read', clarity: 'clear', problems: [], dates: sampleDates }; }
+    setCheckingFile(null); setReading({ key, from, result });
+    if (result.status === 'read' && result.clarity === 'unreadable') return;
+    if (result.status === 'read') setAnswers(fillDates(start, result.dates, row.rule));
+    setStep(firstFormStep);
+  };
+  const typeMyself = () => { readRun.current++; setCheckingFile(null); setReading(null); setStep(firstFormStep); };
+  const chooseFile = (chosen: File | undefined, made?: { answers: CheckAnswers; dates: ReadDates }) => {
     if (!chosen) return;
     if (!(chosen.type.startsWith('image/') || chosen.type === 'application/pdf')) { setError(c.invalidFile); return; }
     setFile(chosen); setSample(null); setSavedUploadId(null); setSubmissionKey(null); setResult(null); setJustPassed(false); setError(''); setSubmittedTargets([]); setSharedResults({}); setSharedErrors({}); sharedKeys.current.clear();
-    setStep(req.supported && (req.address || req.dates.length > 0) ? 2 : 3);
+    // Another file has its own dates. The other answers stay.
+    const start: CheckAnswers = { ...(made?.answers ?? answers) };
+    for (const key of DATE_KEYS) { delete start[key]; delete start[`${key}Uncertain`]; }
+    setAnswers(start);
+    void readChosen(chosen, start, made?.dates ?? null);
   };
   const chooseSample = async (kind: SampleUploadKind) => {
     const made = today ? sampleUpload(row.rule, kind, today) : null;
@@ -162,8 +211,10 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
       business: currentCustomer?.business_name ?? null, person: currentCustomer?.contact_name ?? null, issued: made.issued, expires: made.expires, blurred: made.blurred,
     }).catch(() => null);
     if (!made || !blob) { setError(sm.error); return; }
-    chooseFile(new File([blob], `sample-${row.document_code.toLowerCase()}-${kind}.png`, { type: 'image/png' }));
-    setAnswers(made.answers); setSample(kind);
+    chooseFile(new File([blob], `sample-${row.document_code.toLowerCase()}-${kind}.png`, { type: 'image/png' }), {
+      answers: made.answers, dates: Object.fromEntries(DATE_KEYS.flatMap((key) => { const value = made.answers[key]; return value ? [[key, { value, checkDayMonth: false }]] : []; })),
+    });
+    setSample(kind);
   };
   const cutoff = cutoffFor(row.rule, lang);
   // Live verdict for each date as it is typed: the same cutoffs evaluateDocument uses (Doc07 s3).
@@ -201,7 +252,8 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
   return <><form aria-label={`${customerId}:${row.document_code}:${slot}`} className="space-y-6 rounded-3xl border border-border bg-card p-6" onSubmit={async (event) => {
     event.preventDefault();
     const parsed = answersSchema.safeParse(answers);
-    if (!file || !parsed.success || !answersComplete(row.rule, parsed.data)) { setError(c.incomplete); return; }
+    if (!file || blocked || !parsed.success || !answersComplete(row.rule, parsed.data)) { setError(c.incomplete); return; }
+    if (!datesConfirmed) { setStep(2); setError(fr.confirmFirst); return; }
     if (!customerId) { setError(c.error); return; }
     const key = submissionKey ?? crypto.randomUUID();
     setSubmissionKey(key); setBusy(true); setError('');
@@ -213,7 +265,7 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
         if (upErr && !/exists|Duplicate/i.test(upErr.message)) { setError(d.uploadError); return; }
       }
       const response = await sendCheck({ data: { customerId: customerId, documentCode: row.document_code,
-        submissionKey: key, answers: parsed.data, fileSelected: true, lang } });
+        submissionKey: key, answers: parsed.data, fileSelected: true, lang, ...(reading?.from === 'ai' && reading.result?.status === 'read' ? { readingKey: reading.key } : {}) } });
       const uploaded = sharedSource ? await shareFn({data:{customerId,documentCode:row.document_code,slot,submissionKey:key,sourceCustomerId:sharedSource.customerId,sourceUploadId:sharedSource.uploadId}}) : await sendUpload({ data: { customerId, documentCode: row.document_code, slot, submissionKey: key, path, fileName: file.name.slice(0, 200) } });
       setSavedUploadId(uploaded.id);
       const targets = savedUploadId ? submittedTargets : (targetsQuery.data ?? []).filter(target=>selectedTargets.includes(`${target.customerId}:${target.slot}`));
@@ -256,7 +308,7 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
           <li key={label}>
             <button
               type="button"
-              disabled={num > 1 && !file}
+              disabled={num > 1 && (!file || blocked)}
               onClick={() => setStep(num)}
               aria-current={active ? 'step' : undefined}
               className={cn(
@@ -313,7 +365,7 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
               </Button>
             </div>
           </div>
-          {!file && today && sampleUpload(row.rule, 'clear', today) && (
+          {(!file || unclear) && today && sampleUpload(row.rule, 'clear', today) && (
             <section className="space-y-3 rounded-2xl border border-border bg-background p-4" aria-label={sm.title} data-testid="sample-files">
               <div>
                 <p className="text-sm font-bold">{sm.title}</p>
@@ -342,14 +394,16 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
                 <p className="text-sm font-semibold break-words">{file.name}</p>
                 <p className="text-[0.8125rem] text-muted-foreground">{formatBytes(file.size)}</p>
               </div>
-              <Button type="button" variant="ghost" className="min-h-11 rounded-full text-destructive" onClick={() => { setFile(null); setResult(null); setSubmissionKey(null); }}>
+              <Button type="button" variant="ghost" className="min-h-11 rounded-full text-destructive" onClick={() => { readRun.current++; setCheckingFile(null); setReading(null); setFile(null); setResult(null); setSubmissionKey(null); }}>
                 <Trash2 className="h-4 w-4" />{t.removeFile}
               </Button>
             </div>
           )}
-          {file && (
+          {checkingFile && <FileReadingStatus onSkip={checkingFile === 'ai' ? typeMyself : undefined} />}
+          {unclear && <UnclearFile problems={unclear} onPhoto={() => cameraRef.current?.click()} onFile={() => fileRef.current?.click()} onPerson={onPerson} />}
+          {file && !blocked && (
             <div className="flex justify-end">
-              <Button type="button" onClick={() => setStep(req.supported && (req.address || req.dates.length > 0) ? 2 : 3)} className="min-h-11 rounded-full bg-gold text-gold-foreground hover:bg-gold/90 font-semibold">
+              <Button type="button" onClick={() => setStep(firstFormStep)} className="min-h-11 rounded-full bg-gold text-gold-foreground hover:bg-gold/90 font-semibold">
                 {t.nextDoc}
               </Button>
             </div>
@@ -362,10 +416,12 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" aria-label={c.photo} disabled={!!sharedSource}
         onChange={(e) => { chooseFile(e.target.files?.[0]); e.target.value = ''; }} />
 
-      {sample && file && step > 1 && (
-        <p role="note" className="rounded-2xl bg-warning/15 px-4 py-3 text-sm">
-          {req.dates.length > 0 ? sm.filled : sm.nothingToFill}{sample === 'blurry' ? ` ${sm.blurNote}` : ''}
-        </p>
+      {sample && file && step > 1 && req.dates.length === 0 && <p role="note" className="rounded-2xl bg-warning/15 px-4 py-3 text-sm">{sm.nothingToFill}</p>}
+      {file && step > 1 && reading?.result?.status === 'read' && reading.result.clarity === 'partly' && (
+        <p role="note" data-testid="reading-partly" className="rounded-2xl bg-warning/15 px-4 py-3 text-sm"><span className="font-semibold">{fr.aiLabel}: </span>{fr.partly} {reading.result.problems.map((p) => fr.problems[p]).join(' ')}</p>
+      )}
+      {file && step === 2 && req.dates.length > 0 && reading?.result && (reading.result.status === 'not_read' || !req.dates.some((key) => readDates[key])) && (
+        <p role="note" data-testid="reading-note" className="rounded-2xl bg-muted/60 px-4 py-3 text-sm">{reading.result.status === 'not_read' ? fr.notRead[reading.result.why] : fr.noDates}</p>
       )}
 
       {step === 2 && file && req.supported && (
@@ -375,13 +431,19 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
           ]} onChange={(value) => {
             const next = { ...answers, addressType: value as NonNullable<CheckAnswers['addressType']> };
             delete next.issueDate; delete next.tenancyEnd; delete next.issueDateUncertain; delete next.tenancyEndUncertain;
-            update(next);
+            setConfirmed({}); update(fillDates(next, readDates, row.rule));
           }} />}
           <div className="grid gap-4 sm:grid-cols-2">
             {req.dates.map((key) => <div key={key} className="space-y-2">
               <label htmlFor={`check-${customerId}-${slot}-${key}`} className="text-sm font-medium">{c[key]}</label>
               <Input id={`check-${customerId}-${slot}-${key}`} type="date" dir="ltr" className="min-h-11" disabled={Boolean(answers[`${key}Uncertain`])} value={answers[key] ?? ''}
                 onChange={(e) => { const next = { ...answers }; if (e.target.value) next[key] = e.target.value; else delete next[key]; update(next); }} />
+              {readDates[key] && !answers[`${key}Uncertain`] && (answers[key] === readDates[key]?.value ? (
+                <div className="space-y-1 rounded-2xl border border-primary/30 bg-tint/50 p-3 text-[0.8125rem]" data-testid={`read-${key}`}>
+                  <p><span className="me-1.5 rounded-full bg-primary px-2 py-0.5 text-[0.75rem] font-semibold text-primary-foreground">{reading?.from === 'sample' ? fr.sampleLabel : fr.aiLabel}</span>{reading?.from === 'sample' ? fr.sampleRead : fr.aiRead}{readDates[key]?.checkDayMonth ? ` ${fr.dayMonth}` : ''}</p>
+                  <label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" className="size-5 shrink-0" checked={confirmed[key] ?? false} onChange={(e) => { setConfirmed((prev) => ({ ...prev, [key]: e.target.checked })); setError(''); }} />{fr.confirm}</label>
+                </div>
+              ) : answers[key] && reading?.from === 'ai' ? <p className="text-[0.8125rem] text-muted-foreground" data-testid={`changed-${key}`}>{fr.changed}</p> : null)}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="flex min-h-11 items-center gap-2 text-[0.8125rem] text-muted-foreground"><input type="checkbox" className="h-4 w-4" checked={answers[`${key}Uncertain`] ?? false}
                   onChange={(e) => update({ ...answers, [`${key}Uncertain`]: e.target.checked })} />{c.unsure}</label>
@@ -408,7 +470,7 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
           </div>
           <div className="flex flex-wrap justify-between gap-2">
             <Button type="button" variant="outline" onClick={() => setStep(1)} className="min-h-11 rounded-full">{t.prevDoc}</Button>
-            <Button type="button" disabled={!datesComplete} onClick={() => setStep(3)} className="min-h-11 rounded-full bg-gold text-gold-foreground hover:bg-gold/90 font-semibold">{t.nextDoc}</Button>
+            <Button type="button" disabled={!datesComplete || !datesConfirmed} onClick={() => setStep(3)} className="min-h-11 rounded-full bg-gold text-gold-foreground hover:bg-gold/90 font-semibold">{t.nextDoc}</Button>
           </div>
         </div>
       )}
@@ -426,7 +488,7 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
           </>}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button type="button" variant="outline" onClick={() => setStep(req.supported && (req.address || req.dates.length > 0) ? 2 : 1)} className="min-h-11 rounded-full">{t.prevDoc}</Button>
-            <Button type="submit" disabled={!file || busy || !answersComplete(row.rule, answers)} className="min-h-11 rounded-full bg-gold text-gold-foreground hover:bg-gold/90 font-semibold">
+            <Button type="submit" disabled={!file || busy || blocked || !answersComplete(row.rule, answers)} className="min-h-11 rounded-full bg-gold text-gold-foreground hover:bg-gold/90 font-semibold">
               {busy ? <LoaderCircle className="animate-spin motion-reduce:animate-none" /> : <FileText />}{busy ? c.checking : c.check}
             </Button>
           </div>
