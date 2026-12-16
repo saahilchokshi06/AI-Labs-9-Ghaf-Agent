@@ -1,6 +1,6 @@
 // Client-safe rules for staff "Ask the AI" (project instructions: AI in our app).
-import { format, parseISO, subMonths } from 'date-fns';
 import { z } from 'zod';
+import { brokenRule } from './ai-guard';
 
 export const AI_DECIDES = 'A compliance officer decides this.';
 export const AI_SENIOR_DECIDES = 'A senior compliance officer decides this.';
@@ -36,8 +36,8 @@ export function saysDecision(answer: string): boolean {
 export function stopRule(question: string): AnswerKind | null {
   const q = question.toLowerCase();
   if (asksWhoAnswers(q)) return 'person';
-  if (/\b(exception|exempt|waive|more time|extension|extend|postpone|delay)\b|استثناء|مهلة|وقت إضافي|تمديد|تأجيل/.test(q)) return 'senior_decision';
-  if (/\b(accept|refuse|reject|approve|return the|return ticket|close (the |this )?(file|ticket|case)|change (a |the |this )?rule|decide|should (we|i) (accept|approve|pass))/.test(q)
+  if (/\b(exception|exempt|waive|more time|extension|extend|postpone|delay)\b|\b(more|extra|additional|another) (\w+ )?(days?|weeks?|months?)\b|استثناء|مهلة|وقت إضافي|تمديد|تأجيل/.test(q)) return 'senior_decision';
+  if (/\b(accept|refuse|reject|approve|return the|return ticket|close (the |this )?(file|ticket|case)|close (the|this|their) account|change (a |the |this )?rule|decide|should (we|i) (accept|approve|pass))/.test(q)
     || /قبول|رفض|موافقة|اعتماد|إغلاق الملف|تغيير القاعدة/.test(q)) return 'decision';
   return null;
 }
@@ -46,35 +46,29 @@ export function customerIdIn(question: string): string | undefined {
   return question.toUpperCase().match(/\bCU-\d{5}\b/)?.[0];
 }
 
-/** Cutoff counted from today: issued on or after today minus "N months". "No limit" → null. */
-export function cutoffFrom(issuedWithin: string | null, today: string): string | null {
-  const n = issuedWithin?.match(/^(\d+)\s*months?/i)?.[1];
-  return n ? format(subMonths(parseISO(today), Number(n)), 'yyyy-MM-dd') : null;
-}
-
 /**
  * Server check on a model answer: it may only use document codes, dates and numbers present in the facts,
  * never a held-valid code, never industry risk or the review cycle, never a decision or a discount. Otherwise the answer becomes AI_NOT_IN_DATA.
  */
 export function checkAnswer(answer: string, facts: string, allowedCodes: string[], allDocCodes: string[], heldCodes: string[]): boolean {
   if (!answer.trim() || saysDecision(answer)) return false;
-  if (/industry[_ ]risk|risk rating|review cycle|review_cycle|مخاطر القطاع|دورة المراجعة/i.test(answer)) return false;
+  if (brokenRule(answer, facts, allowedCodes)) return false;
   for (const m of answer.matchAll(/\b[A-Z]{2,3}\b/g)) {
     if (heldCodes.includes(m[0])) return false;
     if (allDocCodes.includes(m[0]) && !allowedCodes.includes(m[0])) return false;
   }
-  for (const m of answer.matchAll(/\d[\d,.\-]*/g)) {
-    const raw = m[0].replace(/[.,\-]+$/, '');
-    if (!facts.includes(raw) && !facts.includes(raw.replace(/,/g, ''))) return false;
-  }
   return true;
 }
 
+/** An email lists up to seven documents, so it may be longer than an answer. */
+export const DRAFT_WORDS = 260, ANSWER_WORDS = 120;
 /** Answers stay under the word limit: cut at the last full sentence that fits. */
 export function capWords(text: string, max: number): string {
-  const words = text.split(/\s+/);
+  const words = [...text.matchAll(/\S+/g)];
   if (words.length < max) return text;
-  const cut = words.slice(0, max - 1).join(' ');
+  const last = words[max - 2]!;
+  const cut = text.slice(0, last.index + last[0].length); // cut the text itself: a list keeps its lines
+  if (/[.!?؟]$/.test(cut)) return cut;
   const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('.\n'));
   return end > 0 ? cut.slice(0, end + 1) : cut;
 }

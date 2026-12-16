@@ -54,6 +54,12 @@ describe('guardrails on what the AI reads', () => {
     expect(read([], { clarity: 'unreadable' })?.clarity).toBe('partly');
     expect(read([{ kind: 'expiryDate', iso: '2027-12-16', printed: '16/12/2027' }], { clarity: 'unreadable', problems: ['glare'] })).toMatchObject({ clarity: 'unreadable', dates: {} });
   });
+  it('stops a file that is soft, dark or cut off, even when the AI could read it, and only warns about the kind of document', () => {
+    const d = [{ kind: 'expiryDate', iso: '2027-12-16', printed: '16/12/2027' }];
+    for (const [more, problem] of [[{ sharp: false }, 'blurry'], [{ bright_enough: false }, 'too_dark'], [{ whole_page: false }, 'cut_off'], [{ bottom_edge: 'print_or_box_cut_through' }, 'cut_off'], [{ side_edges: 'hidden_or_black' }, 'cut_off'], [{ paper: 'grey_or_black_shadow' }, 'too_dark']] as const) expect(read(d, more)).toEqual({ status: 'read', clarity: 'unreadable', problems: [problem], dates: {} });
+    expect(read(d, { right_type: false })).toMatchObject({ clarity: 'clear', problems: ['wrong_document'], dates: { expiryDate: { value: '2027-12-16' } } });
+    expect(read(d, { problems: ['wrong_document'] })?.problems).toEqual([]);
+  });
   it('never changes a date the customer typed, and keeps both for the officer', () => {
     const dates = { expiryDate: { value: '2027-12-16', checkDayMonth: false } };
     expect(fillDates({ confirmations: {} }, dates, TL).expiryDate).toBe('2027-12-16');
@@ -86,6 +92,7 @@ describe('photo check on the device', () => {
   it('passes crisp text and stops blurry, dark, empty and tiny pictures', () => {
     expect(photoProblems(page(0), W, H, big)).toEqual([]);
     expect(photoProblems(page(0, 60, 10), W, H, big)).toEqual(['too_dark']);
+    expect(photoProblems(page(0).map((v, i) => (i % 40 < 2 && Math.floor(i / W) % 20 < 11 ? 240 : 30)), W, H, big)).not.toContain('too_dark'); // a dark cover with white print
     expect(photoProblems(new Uint8Array(W * H).fill(230), W, H, big)).toEqual(['blank']);
     expect(photoProblems(page(0), W, H, { width: 300, height: 200 })).toEqual(['too_small']);
   });

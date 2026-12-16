@@ -30,13 +30,18 @@ export async function readFile(viewer: Viewer, input: ReadInput): Promise<FileRe
   const blocked = await customerAiBlock(FILE_READ, input.customerId, FILE_READ_CAP, FILE_READ_CAP_CUSTOMER);
   if (blocked) return { status: 'not_read', why: blocked };
   let reading: Extract<FileReading, { status: 'read' }> | null = null;
-  try { reading = guardReading(await callModel(input.base64, mime, input.documentType), input.rule, dubaiToday()); }
+  let model = geminiModel();
+  try {
+    const reply = await callModel(input.base64, mime, input.documentType);
+    model = reply.model;
+    reading = guardReading(reply.answer, input.rule, dubaiToday());
+  }
   catch (e) { console.error('File reading failed', e instanceof GeminiError ? e.code : 'parse or timeout'); }
   // Log first, then answer: no log, no answer. A failed try counts towards the limit too.
   const { error } = await supabaseAdmin.from('ai_activity_log').insert({
     id: input.readingKey, user_account_id: viewer.accountId, role: viewer.role, customer_id: input.customerId,
     question: `Read file: ${input.documentCode}`, answer: reading ? JSON.stringify({ clarity: reading.clarity, problems: reading.problems, dates: reading.dates }) : 'Not read',
-    answer_kind: FILE_READ, sources: [`uploaded file: ${input.documentCode}`, 'Doc07 s3'], model: geminiModel(),
+    answer_kind: FILE_READ, sources: [`uploaded file: ${input.documentCode}`, 'Doc07 s3'], model,
   });
   if (error) return { status: 'not_read', why: 'failed' };
   return reading ?? { status: 'not_read', why: 'failed' };
@@ -56,7 +61,7 @@ export async function logConfirmation(viewer: Viewer, input: { customerId: strin
   const { data: row } = await supabaseAdmin.from('ai_activity_log').select('answer, customer_id, question, answer_kind').eq('id', input.readingKey).maybeSingle();
   if (!row || row.answer_kind !== FILE_READ || row.customer_id !== input.customerId || row.question !== `Read file: ${input.documentCode}`) return;
   let saved; try { saved = savedReadingSchema.parse(JSON.parse(row.answer)); } catch { return; }
-  const answer: SavedConfirmation = { clarity: saved.clarity, dates: compareDates(saved.dates, input.answers) };
+  const answer: SavedConfirmation = { clarity: saved.clarity, wrongDocument: saved.problems.includes('wrong_document'), dates: compareDates(saved.dates, input.answers) };
   const { error } = await supabaseAdmin.from('ai_activity_log').insert({
     id: input.submissionKey, user_account_id: viewer.accountId, role: viewer.role, customer_id: input.customerId,
     question: `Dates confirmed by the customer: ${input.documentCode}`, answer: JSON.stringify(answer), answer_kind: FILE_READ_CONFIRMED,

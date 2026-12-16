@@ -10,7 +10,7 @@ import { cutoffText } from './cutoff';
 import { docName } from './documents-i18n';
 import { buildDocumentSlots } from './documents.server';
 import { STRINGS, type Lang } from './i18n';
-import { guardNabat, maskPersonal, NABAT, NABAT_CAP, NABAT_CAP_CUSTOMER, NABAT_INSTRUCTIONS, NABAT_SCHEMA, STARTING_PRICES, wantsPerson, type NabatAnswer, type NabatInput } from './nabat';
+import { guardNabat, maskPersonal, NABAT, NABAT_CAP, NABAT_CAP_CUSTOMER, NABAT_INSTRUCTIONS, NABAT_SCHEMA, STARTING_PRICES, wantsHandover, wantsPerson, type NabatAnswer, type NabatInput } from './nabat';
 import { buildCustomerReview } from './review.server';
 import { splitReview } from './review';
 import { formatCutoffDate } from './cutoff';
@@ -65,20 +65,25 @@ export async function askNabatAI(viewer: Viewer, input: NabatInput, ownBusiness:
   if (!built || await customerAiBlock(NABAT, customerId, NABAT_CAP, NABAT_CAP_CUSTOMER)) return NO_ANSWER;
   const facts = JSON.stringify(built.facts), question = maskPersonal(input.text);
   const recent = input.recent.map((r) => ({ question: maskPersonal(r.question), answer: maskPersonal(r.answer) }));
+  let model = geminiModel(), handover = false;
   let checked: ReturnType<typeof guardNabat> = null, why = 'Blocked by a guardrail';
   try {
-    const raw = await askGemini({ instructions: NABAT_INSTRUCTIONS, schema: NABAT_SCHEMA, timeoutMs: 15_000,
+    const reply = await askGemini({ instructions: NABAT_INSTRUCTIONS, schema: NABAT_SCHEMA, timeoutMs: 15_000,
       parts: [{ type: 'text', text: `Language: ${lang === 'ar' ? 'Arabic' : 'English'}\nFACTS:\n${facts}\n\nEARLIER MESSAGES:\n${JSON.stringify(recent)}\n\nQUESTION:\n${question}` }] });
-    checked = guardNabat(raw, facts, built.askable);
+    model = reply.model;
+    handover = wantsHandover(reply.answer);
+    checked = guardNabat(reply.answer, facts, built.askable);
   } catch (e) {
     why = e instanceof GeminiError ? `No answer (${e.code})` : 'No answer';
     console.error('Nabat AI failed', e instanceof GeminiError ? e.code : 'parse or timeout');
   }
   // Log first, then answer: no log, no answer. A failed or blocked try counts towards the limit too.
   const { error } = await supabaseAdmin.from('ai_activity_log').insert({
-    user_account_id: viewer.accountId, role: viewer.role, customer_id: customerId, question, answer: checked?.answer ?? `${why}. Fixed reply shown.`,
-    answer_kind: NABAT, sources: checked?.sources ?? [], model: geminiModel(),
+    user_account_id: viewer.accountId, role: viewer.role, customer_id: customerId, question, answer: handover ? 'Handed over to a person' : checked?.answer ?? `${why}. Fixed reply shown.`,
+    answer_kind: NABAT, sources: checked?.sources ?? [], model,
   });
+  // A handover gets the one fixed sentence (Doc07 s7), whatever the AI wrote.
+  if (handover) return fixed(t.handoverReply, { handover: true });
   if (error || !checked) return NO_ANSWER;
-  return { text: checked.answer, ai: true, sources: checked.sources, handover: checked.handover };
+  return { text: checked.answer, ai: true, sources: checked.sources, handover: false };
 }

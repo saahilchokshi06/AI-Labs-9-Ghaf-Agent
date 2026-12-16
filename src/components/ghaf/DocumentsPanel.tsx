@@ -32,7 +32,7 @@ import { aiMayRead, DATE_KEYS, fillDates, type FileReading, type ReadDates } fro
 import { prepareFile } from '@/lib/file-reading-client';
 import { readUploadedFile } from '@/lib/file-reading.functions';
 import { FILE_READING_STRINGS } from '@/lib/file-reading-i18n';
-import { FileReadingStatus, UnclearFile } from './FileReading';
+import { FileReadingStatus, ReadingWarning, UnclearFile } from './FileReading';
 import { isSentBusinessSlot, requestedDocumentCounts, sharedFileAnswers } from '@/lib/businesses';
 
 export function DocumentsPanel({ rows, selected, onSelect, onBack, onPerson, embedded = false }: {
@@ -417,9 +417,7 @@ function DocumentForm({ row, slot, remainingAfterPass, onPerson, targetId, share
         onChange={(e) => { chooseFile(e.target.files?.[0]); e.target.value = ''; }} />
 
       {sample && file && step > 1 && req.dates.length === 0 && <p role="note" className="rounded-2xl bg-warning/15 px-4 py-3 text-sm">{sm.nothingToFill}</p>}
-      {file && step > 1 && reading?.result?.status === 'read' && reading.result.clarity === 'partly' && (
-        <p role="note" data-testid="reading-partly" className="rounded-2xl bg-warning/15 px-4 py-3 text-sm"><span className="font-semibold">{fr.aiLabel}: </span>{fr.partly} {reading.result.problems.map((p) => fr.problems[p]).join(' ')}</p>
-      )}
+      {file && step > 1 && reading?.result?.status === 'read' && <ReadingWarning clarity={reading.result.clarity} problems={reading.result.problems} />}
       {file && step === 2 && req.dates.length > 0 && reading?.result && (reading.result.status === 'not_read' || !req.dates.some((key) => readDates[key])) && (
         <p role="note" data-testid="reading-note" className="rounded-2xl bg-muted/60 px-4 py-3 text-sm">{reading.result.status === 'not_read' ? fr.notRead[reading.result.why] : fr.noDates}</p>
       )}

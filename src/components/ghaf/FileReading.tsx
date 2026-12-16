@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AlertCircle, Camera, LoaderCircle, MessageCircle, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import type { Problem, SavedConfirmation } from '@/lib/file-reading';
+import type { Clarity, Problem, SavedConfirmation } from '@/lib/file-reading';
 import { FILE_READING_STRINGS } from '@/lib/file-reading-i18n';
 import { CHECK_STRINGS } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -46,6 +46,15 @@ export function UnclearFile({ problems, onPhoto, onFile, onPerson }: { problems:
   );
 }
 
+/** The file can be sent, but something may be wrong: hard to read in places, or another kind of document. */
+export function ReadingWarning({ clarity, problems }: { clarity: Clarity; problems: Problem[] }) {
+  const s = FILE_READING_STRINGS[useAppState().lang];
+  if (clarity !== 'partly' && !problems.includes('wrong_document')) return null;
+  return (
+    <p role="note" data-testid="reading-partly" className="rounded-2xl bg-warning/15 px-4 py-3 text-sm"><span className="font-semibold">{s.aiLabel}: </span>{clarity === 'partly' && `${s.partly} `}{problems.map((p) => s.problems[p]).join(' ')}</p>
+  );
+}
+
 /** For the officer: the date the AI read next to the date the customer sent. */
 export function StaffFileReading({ reading }: { reading: SavedConfirmation }) {
   const { lang } = useAppState();
@@ -54,6 +63,7 @@ export function StaffFileReading({ reading }: { reading: SavedConfirmation }) {
   return (
     <section className="space-y-2 rounded-2xl border border-border bg-muted/30 p-4 text-sm" data-testid="staff-file-reading">
       <h3 className="flex flex-wrap items-center gap-2 font-bold">{s.title}<span className="rounded-full bg-primary px-2 py-0.5 text-[0.75rem] font-semibold text-primary-foreground">{label}</span></h3>
+      {reading.wrongDocument && <p className="rounded-xl bg-warning/15 px-3 py-2">{s.wrongDocument}</p>}
       {reading.clarity === 'partly' && <p className="rounded-xl bg-warning/15 px-3 py-2">{s.partly}</p>}
       {reading.dates.length === 0 && <p>{s.noDates}</p>}
       {reading.dates.map((d) => (
